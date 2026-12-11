@@ -1,0 +1,41 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-unsigned-ipa
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        working-directory: Native
+        run: xcodegen generate
+      - name: Build unsigned ARM64 device app
+        working-directory: Native
+        run: >-
+          xcodebuild -project REP.xcodeproj -scheme REP -configuration Release
+          -sdk iphoneos -destination 'generic/platform=iOS' -arch arm64
+          -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - name: Package standard unsigned IPA
+        shell: bash
+        run: |
+          mkdir -p dist/Payload
+          cp -R Native/build/Build/Products/Release-iphoneos/REP.app dist/Payload/REP.app
+          (cd dist && zip -qr ../REP-unsigned-arm64.ipa Payload)
+          shasum -a 256 REP-unsigned-arm64.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: REP-unsigned-arm64-ipa
+          path: REP-unsigned-arm64.ipa
+          retention-days: 1

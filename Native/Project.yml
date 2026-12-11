@@ -1,0 +1,22 @@
+name: REP
+options:
+  bundleIdPrefix: com.rep
+  deploymentTarget:
+    iOS: "18.0"
+targets:
+  REP:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rep.workout
+        PRODUCT_NAME: REP
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: REP
+        INFOPLIST_KEY_UIUserInterfaceStyle: Automatic
+        CODE_SIGNING_ALLOWED: NO
