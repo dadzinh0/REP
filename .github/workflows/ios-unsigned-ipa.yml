@@ -25,8 +25,8 @@ jobs:
         working-directory: Native
         run: >-
           xcodebuild -project REP.xcodeproj -scheme REP -configuration Release
-          -sdk iphoneos -destination 'generic/platform=iOS' -arch arm64
-          -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+          -sdk iphoneos -destination 'generic/platform=iOS'
+          -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
       - name: Package standard unsigned IPA
         shell: bash
         run: |
