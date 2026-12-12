@@ -169,13 +169,15 @@ final class REPStore: ObservableObject {
 
     func removeSet(exerciseIndex: Int, setIndex: Int) {
         update { data in
-            guard data.activeWorkout?.exercises.indices.contains(exerciseIndex) == true,
-                  data.activeWorkout?.exercises[exerciseIndex].sets.indices.contains(setIndex) == true else { return }
-            let wasWorking = data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].warmup == false
-            data.activeWorkout?.exercises[exerciseIndex].sets.remove(at: setIndex)
+            guard var workout = data.activeWorkout,
+                  workout.exercises.indices.contains(exerciseIndex),
+                  workout.exercises[exerciseIndex].sets.indices.contains(setIndex) else { return }
+            let wasWorking = !workout.exercises[exerciseIndex].sets[setIndex].warmup
+            workout.exercises[exerciseIndex].sets.remove(at: setIndex)
             if wasWorking {
-                data.activeWorkout?.exercises[exerciseIndex].targetSets = max(0, (data.activeWorkout?.exercises[exerciseIndex].targetSets ?? 0) - 1)
+                workout.exercises[exerciseIndex].targetSets = max(0, workout.exercises[exerciseIndex].targetSets - 1)
             }
+            data.activeWorkout = workout
         }
     }
 
