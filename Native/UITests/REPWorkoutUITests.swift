@@ -249,15 +249,15 @@ final class REPWorkoutUITests: XCTestCase {
         app.tabBars.buttons["Program"].tap()
         let programNotes = app.buttons["program.notes.bench"]; reveal(programNotes); programNotes.tap()
         XCTAssertEqual(app.textViews["notes.text"].value as? String, notes)
-        let expected = notes + "\nTempo controlled"
         let editor = app.textViews["notes.text"]
         editor.tap()
-        // A TextEditor tap does not guarantee an end-of-document caret. Select the
-        // first word, then all text, to exercise a deterministic native edit.
-        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.06)).doubleTap()
-        let selectAll = app.menuItems["Select All"].exists ? app.menuItems["Select All"] : app.buttons["Select All"]
-        XCTAssertTrue(selectAll.waitForExistence(timeout: 3)); selectAll.tap()
-        editor.typeText(expected)
+        // iOS chooses the caret position from the tap. Verify that insertion
+        // preserves every original character, without assuming where it lands.
+        let addition = "\nTempo controlled"
+        editor.typeText(addition)
+        let expected = editor.value as? String ?? ""
+        XCTAssertTrue(expected.contains(addition))
+        XCTAssertEqual(expected.replacingOccurrences(of: addition, with: ""), notes)
         XCTAssertEqual(app.textViews["notes.text"].value as? String, expected)
         screenshot("10-iphone11-persistent-exercise-notes")
         app.buttons["notes.save"].tap()
