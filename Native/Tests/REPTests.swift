@@ -2,6 +2,15 @@ import XCTest
 @testable import REP
 
 final class REPTests: XCTestCase {
+    func testCompletionRequiresEnteredReps() {
+        XCTAssertFalse(REPSet(reps: "").canComplete)
+        XCTAssertFalse(REPSet(reps: "  ").canComplete)
+        XCTAssertTrue(REPSet(reps: "6").canComplete)
+    }
+
+    func testAppHasNativeLaunchScreen() {
+        XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "UILaunchScreen"))
+    }
     func testImportsAndReexportsPWAData() throws {
         let source = #"""
         {

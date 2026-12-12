@@ -139,7 +139,7 @@ struct REPWorkoutView: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(exercise.name).font(.headline)
-                    Text("\(exercise.targetSets) × \(exercise.targetReps) · \(exercise.muscle)")
+                    Text("\(exercise.targetSets) × \(exercise.targetReps)" + (exercise.muscle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || exercise.muscle.lowercased() == "other" ? "" : " · \(exercise.muscle)"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -190,6 +190,8 @@ struct REPWorkoutView: View {
                             .background(set.status == .completed ? REPBrand.red : REPBrand.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
                     }
                     .buttonStyle(.plain)
+                    .disabled(set.status != .completed && !set.canComplete)
+                    .opacity(set.status != .completed && !set.canComplete ? 0.4 : 1)
                     .accessibilityLabel(set.status == .completed ? "Mark set \(setIndex + 1) incomplete" : "Complete set \(setIndex + 1)")
                 }
             }
@@ -225,19 +227,22 @@ struct REPWorkoutView: View {
             let remaining = max(0, Int(ceil(timerMs / 1000)))
             VStack(spacing: 5) {
                 HStack(spacing: 8) {
-                    Image(systemName: "timer").foregroundStyle(REPBrand.red)
+                    Image(systemName: remaining == 0 ? "checkmark.circle.fill" : "timer").foregroundStyle(REPBrand.red)
                     Text(timer.exerciseName).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                     Spacer(minLength: 4)
                     Text("\(remaining / 60):\(String(format: "%02d", remaining % 60))")
                         .font(.title3.bold().monospacedDigit()).foregroundStyle(REPBrand.red)
                 }
                 HStack {
-                    Text(timer.paused ? "Paused" : remaining == 0 ? "Ready for next set" : "Rest")
+                    Text(remaining == 0 ? "Rest complete" : timer.paused ? "Paused" : "Rest")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
+                    Button("−30") { store.adjustRest(by: -30) }.disabled(remaining == 0)
                     Button("+30") { store.adjustRest(by: 30) }
-                    Button(timer.paused ? "Resume" : "Pause") { store.toggleRestPause() }
-                    Button("Skip") { store.skipRest() }
+                    if remaining > 0 {
+                        Button(timer.paused ? "Resume" : "Pause") { store.toggleRestPause() }
+                    }
+                    Button(remaining == 0 ? "Done" : "Skip") { store.skipRest() }
                 }
                 .font(.subheadline.weight(.semibold)).buttonStyle(.borderless)
             }

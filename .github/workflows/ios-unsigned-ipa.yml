@@ -40,6 +40,18 @@ jobs:
           cp -R Native/build/Build/Products/Release-iphoneos/REP.app dist/Payload/REP.app
           (cd dist && zip -qr ../REP-unsigned-arm64.ipa Payload)
           shasum -a 256 REP-unsigned-arm64.ipa
+      - name: Verify packaged IPA launch screen and bundle identifier
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import zipfile, plistlib
+          with zipfile.ZipFile("REP-unsigned-arm64.ipa") as ipa:
+              info = plistlib.loads(ipa.read("Payload/REP.app/Info.plist"))
+          assert isinstance(info.get("UILaunchScreen"), dict), "Missing UILaunchScreen"
+          assert info["CFBundleIdentifier"] == "com.rep.workout"
+          print("Verified UILaunchScreen:", info["UILaunchScreen"])
+          print("Verified bundle ID:", info["CFBundleIdentifier"])
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: REP-unsigned-arm64-ipa

@@ -140,6 +140,7 @@ final class REPStore: ObservableObject {
               workout.exercises.indices.contains(exerciseIndex),
               workout.exercises[exerciseIndex].sets.indices.contains(setIndex) else { return }
         let wasComplete = workout.exercises[exerciseIndex].sets[setIndex].status == .completed
+        guard wasComplete || workout.exercises[exerciseIndex].sets[setIndex].canComplete else { return }
         update { data in
             guard data.activeWorkout != nil else { return }
             data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].status = wasComplete ? .pending : .completed

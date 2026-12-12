@@ -12,6 +12,8 @@ struct REPSet: Codable, Identifiable {
     var warmup = false
     var rir: String?
 
+    var canComplete: Bool { !reps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     enum CodingKeys: String, CodingKey { case id, weight, reps, status, warmup, rir }
 
     init(id: String = UUID().uuidString, weight: String = "", reps: String = "", status: REPSetStatus = .pending, warmup: Bool = false, rir: String? = nil) {
