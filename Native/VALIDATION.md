@@ -1,12 +1,52 @@
 # REP native validation status
 
-## V2.2 — implementation complete; validation blocked
+## V2.2 — validated and released
 
-V2.2 adds equipment-aware plate loading and persistent exercise instructions. Six targeted unit tests and two simulator UI scenarios were added alongside the existing regression suite. They cover equipment inference/manual correction, calculator visibility, custom/zero starting resistance, unit conversion, notes from Workout and Program, future sessions, backup/restore, and preservation of historical session notes.
+[Final workflow 49040394901](https://github.com/dadzinh0/REP/actions/runs/49040394901) passed the complete unit and simulator UI suites, Release ARM64 device build, IPA packaging, launch-screen/bundle verification and both artifact uploads.
 
-The [V2.2 workflow attempt](https://github.com/dadzinh0/REP/actions/runs/49027061861) was rejected before a runner started. GitHub currently reports `dadzinh0/REP` as **private**. Its check annotation states: “The job was not started because recent account payments have failed or your spending limit needs to be increased.” No spending limit, billing setting or repository visibility was changed.
+- Tested/built commit: `7e841f493f0d89bb48b12bb0a433a9494f9b7f30`.
+- Public `dadzinh0/REP`, standard `macos-15` runner, Xcode 16.4, iPhone 11 simulator / iOS 18.5.
+- **26 unit tests and all 6 UI scenarios passed; zero failures.** No tests were skipped or filtered out.
+- GitHub budget, spending limits and billing settings were not changed. The runner remains the standard public-repository runner; artifact retention remains one day.
 
-**No V2.2 test or compilation result is available yet.** The intended suite now contains 26 unit tests and 6 UI scenarios; these counts describe tests added, not successful executions. The implementation and tests are pushed, awaiting an available runner. The local root IPA remains the validated V2.1 release documented below and must not be presented as V2.2.
+### Verified behavior and compatibility
+
+The six new unit tests passed: conservative equipment inference/manual overrides; plate visibility rules; zero/custom starting resistance; old version-1 backups without V2.2 fields; Unicode multiline notes through future workouts and backup/restore; preservation of historical session notes and IDs; program-to-active-workout metadata updates; kg/lb resistance conversion; and equipment-independent warm-up/progression behavior. The existing PWA import/re-export, preferences validation, history edit/resume identity, progression, PR/volume, timer scheduling/Low Power Mode and debounced-write tests also passed.
+
+All six end-to-end simulator scenarios passed:
+
+1. Working-weight prefill, calculators, warm-up generation/exclusions and progression settings.
+2. Deload requires confirmation; declining preserves the working weight.
+3. Equipment: legacy Bench Press infers barbell; choosing dumbbell removes Plates while retaining Warm-up/Progress; Smith machine with 10 kg starting resistance at 50 kg total yields 20 kg per side; Program correction to selectorized machine hides Plates and survives relaunch.
+4. One-tap logging, rep correction without keyboard, weight editing, Done/tap/interactive-scroll keyboard dismissal, automatic rest, pause/resume and ±30. Background/relaunch preserves logged values and exact paused countdown; completing rest shows the completed state and hides Pause.
+5. Notes created in Workout reopen in Program, remain collapsed on cards, accept additional multiline text without losing original characters, carry into a new workout and survive termination/relaunch.
+6. Finish/edit recorded workout, recalculate records/graphs/volume, resume and finish without duplicate history entries.
+
+### Problems resolved during validation
+
+- [49036326104](https://github.com/dadzinh0/REP/actions/runs/49036326104): compilation exposed an invalid SwiftUI Section initializer in the Notes sheet. Corrected to explicit header/content/footer closures; no storage or workout logic changed.
+- [49036982269](https://github.com/dadzinh0/REP/actions/runs/49036982269): 26 unit tests and 5 UI scenarios passed. The Notes test incorrectly assumed tapping TextEditor puts its caret at the end. [49038111497](https://github.com/dadzinh0/REP/actions/runs/49038111497) showed that a replacement selection-menu assumption was also unreliable. The test now verifies insertion preserves every original character independently of caret placement, then checks exact saved-text persistence.
+- [49039153290](https://github.com/dadzinh0/REP/actions/runs/49039153290): all 32 tests passed, but the existing 12-minute job timeout cancelled the Release build. Increased only the workflow timeout to 20 minutes. The final run repeated all tests and completed the build successfully.
+
+Five workflow executions were used during this validation session. The earlier [private-repository runner block](https://github.com/dadzinh0/REP/actions/runs/49027061861) is resolved by the user's repository visibility change. No budget or visibility setting was modified by this work.
+
+### Delivered V2.2 IPA
+
+[Direct IPA download](https://github.com/dadzinh0/REP/releases/download/v2.2/REP-unsigned-arm64.ipa) · [SHA-256 file](https://github.com/dadzinh0/REP/releases/download/v2.2/REP-unsigned-arm64.ipa.sha256) · [Release](https://github.com/dadzinh0/REP/releases/tag/v2.2).
+
+- Local destination: `C:\Users\dadzie\Documents\REP\REP-unsigned-arm64.ipa`.
+- Version **2.2**, build **22**; **718,463 bytes**.
+- SHA-256: `3d2c02224ad0fe5cfb5c3979edfbead0ced21cd1f207bae50480412ebc26055c`.
+- Independently matched runner shasum, local Node SHA-256, PowerShell Get-FileHash, GitHub Release asset digest and a fresh anonymous download from the published direct URL.
+- Compiled `Payload/REP.app/Info.plist`: bundle **`com.rep.workout`**, dictionary-valued **`UILaunchScreen`** (`{"UILaunchScreen":{}}`).
+- Compiled executable: **ARM64**, **iOS device platform 2** in `LC_BUILD_VERSION`, not a simulator binary.
+- Unsigned for Sideloadly. Install over the existing REP using the same Apple ID and bundle identifier; do not uninstall. The verified V2.2 candidate replaced the prior root IPA only after verification.
+
+[Final simulator evidence](https://github.com/dadzinh0/REP/actions/runs/49040394901/artifacts/16645651650) is also retained locally under `Native/build/v22-final-test-evidence`, including the xcresult and exported screenshots. The preceding all-pass test evidence is under `Native/build/v22-passed-test-evidence`; initial failure evidence is under `Native/build/v22-first-test-evidence`. Smith calculator and multiline Notes screenshots were visually inspected. GitHub Actions artifacts expire after one day; the Release IPA is a separate published asset.
+
+### Remaining physical-device checks
+
+No simulator/build blocker remains. Physical iPhone 11 / iOS 18.1.1 testing is still needed for the Sideloadly update over the installed app with the user's real database, locked-device notification delivery/sound under actual permissions/Focus settings, touch comfort/accessibility and long-duration battery behavior. No physical-device result is claimed by the simulator pass. Existing timer notification implementation, energy optimizations, offline storage and backup schema version are unchanged.
 
 ## Previous validated V2.1 release
 
