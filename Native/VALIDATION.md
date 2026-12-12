@@ -1,39 +1,56 @@
 # REP UX validation status — 12 December 2026
 
-## Delivery blocker
+## Release completed
 
-No updated device IPA was produced for this pass. The root `REP-unsigned-arm64.ipa` remains the previously delivered V2 build and must not be described as containing these corrections.
+[Workflow run 48928674037](https://github.com/dadzinh0/REP/actions/runs/48928674037) passed the corrected simulator suite, Release ARM64 build, packaging and IPA verification.
 
-GitHub refused to start [the final rerun](https://github.com/dadzinh0/REP/actions/runs/48927838590) before assigning a runner. The check annotation reports that recent payments or the spending limit prevented execution. Read-only inspection of the account's billing overview confirmed the actual condition: **$12.00 used / $12.00 included compute**, with **$0 billable usage**. Actions storage was 0.1 GB of 0.5 GB. The **$0.00 Actions budget remains Usage blocked**. No budget, billing setting or payment method was changed.
+- Tested/built commit: `b290a6d89993cf530763f985d571ebe7c9d0e5c1`.
+- Environment: public `dadzinh0/REP`, existing standard `macos-15` runner, Xcode 16.4.
+- One workflow execution was needed this turn. No application, design, feature or workflow changes were needed. The corrected downward-drag test from `ac2d867` passed as committed.
+- GitHub spending limits, budgets and payment settings were not modified.
 
-The current month's included compute is exhausted across the account. Further hosted macOS testing/building is blocked until included compute is available again. Windows has no local Xcode/iOS toolchain. The workflow retains its test gate, manual trigger, private repository, 12-minute timeout and one-day artifact retention.
+## Actual simulator results
 
-## Actual results
+**iPhone 11 simulator / iOS 18.5: 20 unit tests and all 4 UI scenarios passed, zero failures.**
 
-Latest app code tested: `5b3b1d47e1fd212fc8e262a9a9d82b9c7f4d866e`.
+1. Calculators/progression: weight prefill and automatic progression, plate output, warm-up generation, working-set exclusions, progression off/on, editing an increment and verifying it after reopening the sheet.
+2. Deload: declining preserves weights; confirmation changes pending working sets.
+3. Logging/keyboard/lifecycle/timer: one-tap completion, repeated-tap correction, rep −/+, pause/+30/−30, text selection/replacement, keyboard Done, value preservation, heading tap dismissal and the corrected downward drag all passed. Background/relaunch preserved logged reps, the edited 55 kg weight, paused state and exact paused countdown. Resuming rest and reducing it to zero produced Rest complete and removed Pause.
+4. Complete workout/history: log three sets, save, edit recorded weights/reps, recalculate PR/chart, select graph range, inspect weekly volume, resume, correct reps and re-save with no duplicate history row.
 
-[Last executed simulator run](https://github.com/dadzinh0/REP/actions/runs/48927356504), on **iPhone 11 simulator / iOS 18.5**:
+The device build ran only after the complete test gate passed. All Release, package, verification and artifact-upload steps succeeded.
 
-- **20 unit tests passed**.
-- **3 of 4 UI scenarios passed**:
-  - Calculators and progression reachable: plate output, warm-up generation, working-set exclusions, progression off/on, editing the increment and verifying it after reopening the sheet.
-  - Deload confirmation: decline preserves the weight; confirmation changes pending sets.
-  - Complete workout/history lifecycle: three sets, save, edit recorded weight/reps, recalculate PR/chart, select graph range, inspect weekly volume, resume, correct reps, re-save with no duplicate history row.
-- The remaining logging/lifecycle UI scenario passed one-tap completion, repeated-tap correction, −/+ correction, pause/+30/−30, native text selection and replacement, keyboard Done, value preservation and tapping the heading to dismiss the keyboard.
-- That scenario then failed its interactive-dismissal assertion after an **upward** swipe. Native interactive keyboard dismissal needs a downward drag. The test was corrected in `ac2d867addfda86eb732dec145265d4311a26116` to drag downward from the scroll view through the keyboard. **The corrected test has not run** because GitHub blocked the next job. Its subsequent background/relaunch and timer-completion assertions are also outstanding. These must not be reported as passed.
-- The simulator app and UI test target compiled successfully. The workflow correctly withheld the Release ARM64 device build and IPA packaging when the UI suite failed.
+## Delivered IPA
 
-## Visual review
+Local destination: `C:\Users\dadzie\Documents\REP\REP-unsigned-arm64.ipa`.
 
-Exported simulator PNG attachments were inspected, including normal logging, keyboard with sticky rest timer, warm-up preview, plate output, progression settings, history editing and graphs/weekly volume. The edited history data showed 70 kg × 9, maximum weight 70 kg, estimated 1RM 91 kg, and the expected weekly totals of 6 sets, 59 reps and 3,130 kg·reps across two sessions.
+- Size: **662,567 bytes**.
+- SHA-256: `812591b3eb15d281d7705beb2171d69d5044a6a2a12dbf1007917bd6a7cfe7ca`.
+- Checksum independently matched the runner packaging output, local Node SHA-256 and PowerShell Get-FileHash after download.
+- The downloaded IPA's compiled `Payload/REP.app/Info.plist` contains **`com.rep.workout`** and a dictionary-valued **`UILaunchScreen`** entry. Its compiled launch-screen value is `{"UILaunchScreen":{}}`, matching the existing generated configuration.
+- The executable is **ARM64** (`CPU_TYPE_ARM64`) with **iOS device platform 2** in `LC_BUILD_VERSION`.
+- The IPA is unsigned for the existing Sideloadly signing method.
 
-Raw downloaded evidence is retained locally under ignored `Native/build/ux-*-evidence` directories. Latest reviewed screenshots are copied into `Native/build/reviewed-screenshots`. Private Actions artifacts expire after one day; local copies remain in this workspace.
+[IPA artifact](https://github.com/dadzinh0/REP/actions/runs/48928674037/artifacts/16597077067).
 
-## Remaining checks before release
+The wrapper ZIP and extracted candidate remain under ignored `Native/build/final-*` paths. The verified candidate replaced the previous IPA at the existing destination after passing local bundle, launch-screen and architecture checks.
 
-1. Run the corrected complete UI suite without failures when free included compute is available.
-2. Run the gated Release ARM64 build, verify the packaged launch-screen entry and `com.rep.workout`, download the new artifact and calculate its checksum.
-3. Update the installed REP using the same Sideloadly Apple ID and bundle identifier, without uninstalling.
-4. On the physical iPhone 11 / iOS 18.1.1: verify locked-device notification delivery/sound under actual permissions and Focus settings, touch comfort, Dynamic Type/VoiceOver, and long-duration battery behavior. Simulator iOS 18.5 does not establish those hardware-specific behaviors.
+## Evidence
 
-Implementation details, all-ten-feature findings and official reference links are in `UX-AUDIT.md`. Existing data paths, v1 backup compatibility, three main tabs, offline operation and energy controls remain in place.
+[Simulator evidence artifact](https://github.com/dadzinh0/REP/actions/runs/48928674037/artifacts/16597346724).
+
+Raw xcresult data and exported PNGs were downloaded to `Native/build/final-test-evidence`. Readable screenshot copies are in `Native/build/reviewed-screenshots`; earlier raw evidence remains in the `ux-*-evidence` folders. GitHub artifacts expire after one day; local copies remain in this workspace.
+
+Screenshots cover logging, keyboard/sticky timer, warm-up preview, plate output, progression settings, history editing and graphs/volume. Edited history shows 70 kg × 9, maximum weight 70 kg, estimated 1RM 91 kg, and the expected totals of 6 sets, 59 reps and 3,130 kg·reps across two sessions.
+
+## Remaining physical-device checks
+
+The simulator/build release gate is complete. Install over REP with the same Sideloadly Apple ID and bundle identifier, without uninstalling.
+
+Physical iPhone 11 / iOS 18.1.1 checks remain: locked-device notification delivery/sound under actual permissions and Focus settings, touch comfort, Dynamic Type/VoiceOver and long-duration battery behavior. Simulator iOS 18.5 does not establish those hardware-specific behaviors.
+
+## Previous blocker — resolved
+
+The [previous run](https://github.com/dadzinh0/REP/actions/runs/48927838590) was blocked while REP was private because the account's included compute was exhausted and its $0 Actions budget blocked paid usage. After the user made REP public, the unchanged standard macOS workflow ran successfully. No billing setting was changed.
+
+Existing data paths, backup compatibility, three tabs, offline functionality and energy controls are preserved. The implementation audit remains in `UX-AUDIT.md`.
