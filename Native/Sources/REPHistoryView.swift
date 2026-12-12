@@ -2,6 +2,7 @@ import SwiftUI
 
 struct REPHistoryView: View {
     @ObservedObject var store: REPStore
+    @State private var showInsights = false
     @State private var selectedWorkout: REPWorkout?
 
     var body: some View {
@@ -43,58 +44,19 @@ struct REPHistoryView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("History")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { REPThemeMenu(store: store) } }
-        .sheet(item: $selectedWorkout) { REPWorkoutDetailView(workout: $0, unit: store.unit) }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { showInsights = true } label: { Image(systemName: "chart.xyaxis.line") }.accessibilityLabel("Records and training volume")
+            }
+            ToolbarItem(placement: .topBarTrailing) { REPThemeMenu(store: store) }
+        }
+        .sheet(isPresented: $showInsights) { REPInsightsView(store: store) }
+        .sheet(item: $selectedWorkout) { REPWorkoutDetailView(store: store, workout: $0) }
     }
 
     private func summary(_ workout: REPWorkout) -> String {
         let count = workout.exercises.reduce(0) { sum, exercise in sum + exercise.sets.filter { !$0.warmup && $0.status == .completed }.count }
         let duration = Int((workout.durationMs ?? 0) / 60_000)
         return "\(count) sets · \(duration) min"
-    }
-}
-
-private struct REPWorkoutDetailView: View {
-    let workout: REPWorkout
-    let unit: String
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    LabeledContent("Program", value: workout.programName)
-                    LabeledContent("Date", value: repDate(workout.startedAt, style: .dateTime.weekday(.wide).month(.wide).day().year()))
-                    if let duration = workout.durationMs {
-                        LabeledContent("Duration", value: "\(Int(duration / 60_000)) min")
-                    }
-                }
-                ForEach(workout.exercises) { exercise in
-                    Section {
-                        ForEach(exercise.sets.indices, id: \.self) { index in
-                            let set = exercise.sets[index]
-                            HStack {
-                                Text(set.warmup ? "Warm-up" : "Set \(index + 1)")
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                Text("\(set.weight.isEmpty ? "—" : set.weight) \(unit) × \(set.reps.isEmpty ? "—" : set.reps)")
-                                    .font(.body.monospacedDigit())
-                                if set.status == .completed {
-                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(REPBrand.red)
-                                }
-                            }
-                        }
-                    } header: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(exercise.name)
-                            Text("Target \(exercise.targetSets) × \(exercise.targetReps)").font(.caption).textCase(nil)
-                        }
-                    }
-                }
-            }
-            .navigationTitle(workout.dayName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
     }
 }

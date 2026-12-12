@@ -3,6 +3,9 @@ import SwiftUI
 struct REPWorkoutView: View {
     @ObservedObject var store: REPStore
     @FocusState private var focusedField: String?
+    @State private var toolExercise: REPWorkoutExercise?
+    @State private var deloadExercise: REPWorkoutExercise?
+    @State private var deloadWeight = 0.0
     @State private var confirmFinish = false
     @State private var confirmDiscard = false
 
@@ -14,6 +17,14 @@ struct REPWorkoutView: View {
                 workoutPicker
             }
         }
+        .sheet(item: $toolExercise) { REPExerciseToolsView(store: store, exercise: $0) }
+        .confirmationDialog("Apply deload?", isPresented: Binding(get: { deloadExercise != nil }, set: { if !$0 { deloadExercise = nil } }), titleVisibility: .visible) {
+            Button("Use " + REPTraining.number(deloadWeight) + " " + store.unit) {
+                if let exercise = deloadExercise { store.setWorkingWeight(exerciseID: exercise.exerciseId, weight: deloadWeight) }
+                deloadExercise = nil
+            }
+            Button("Keep current weight", role: .cancel) { deloadExercise = nil }
+        } message: { Text("Only remaining working sets change. Completed sets and history are kept.") }
         .onChange(of: focusedField) { _, _ in store.flushPendingSave() }
         .navigationTitle("Workout")
         .navigationBarTitleDisplayMode(.inline)
@@ -144,8 +155,9 @@ struct REPWorkoutView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("\(exercise.rest)s")
-                    .font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(.secondary)
+                Button { focusedField = nil; toolExercise = exercise } label: {
+                    Image(systemName: "ellipsis.circle").frame(minWidth: 32, minHeight: 32)
+                }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Tools for " + exercise.name)
             }
             if let previous {
                 Text("LAST  ·  " + previous.sets.filter { $0.status == .completed && !$0.warmup }.map { "\($0.weight.isEmpty ? "—" : $0.weight) × \($0.reps.isEmpty ? "—" : $0.reps)" }.joined(separator: "   "))
@@ -153,10 +165,15 @@ struct REPWorkoutView: View {
                     .lineLimit(2)
             }
 
+            if let reduced = store.deloadWeight(for: exercise) {
+                Button("Deload suggested · " + REPTraining.number(reduced) + " " + store.unit) {
+                    deloadWeight = reduced; deloadExercise = exercise
+                }.font(.caption.weight(.semibold)).foregroundStyle(REPBrand.red)
+            }
             HStack(spacing: 7) {
                 Text("SET").frame(width: 28)
                 Text(store.unit.uppercased()).frame(maxWidth: .infinity)
-                Text("REPS").frame(width: 56)
+                Text("REPS").frame(width: 108)
                 Text("DONE").frame(width: 44)
             }
             .font(.system(size: 9, weight: .bold, design: .rounded)).tracking(0.8).foregroundStyle(.tertiary)
@@ -164,7 +181,7 @@ struct REPWorkoutView: View {
             ForEach(exercise.sets.indices, id: \.self) { setIndex in
                 let set = exercise.sets[setIndex]
                 HStack(spacing: 7) {
-                    Text(set.warmup ? "W" : "\(setIndex + 1)")
+                    Text(set.warmup ? "W" : "\(exercise.sets.prefix(setIndex + 1).filter { !$0.warmup }.count)")
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .foregroundStyle(set.status == .completed ? REPBrand.red : .secondary)
                         .frame(width: 28)
@@ -175,14 +192,22 @@ struct REPWorkoutView: View {
                         .font(.body.monospacedDigit())
                         .padding(.vertical, 9)
                         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 9))
+                    HStack(spacing: 0) {
+                        Button { store.adjustReps(exerciseIndex: index, setIndex: setIndex, by: -1) } label: {
+                            Image(systemName: "minus").font(.caption.bold()).frame(width: 32, height: 44)
+                        }.buttonStyle(.plain).accessibilityLabel("Decrease reps for set \(setIndex + 1)")
                     TextField("\(exercise.targetReps)", text: setBinding(exerciseIndex: index, setIndex: setIndex, field: .reps))
                         .keyboardType(.numberPad)
                         .focused($focusedField, equals: "reps-\(index)-\(setIndex)")
                         .multilineTextAlignment(.center)
                         .font(.body.monospacedDigit())
-                        .frame(width: 56)
+                        .frame(width: 40)
                         .padding(.vertical, 9)
                         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 9))
+                        Button { store.adjustReps(exerciseIndex: index, setIndex: setIndex, by: 1) } label: {
+                            Image(systemName: "plus").font(.caption.bold()).frame(width: 32, height: 44)
+                        }.buttonStyle(.plain).accessibilityLabel("Increase reps for set \(setIndex + 1)")
+                    }.frame(width: 108)
                     Button { store.toggleSet(exerciseIndex: index, setIndex: setIndex) } label: {
                         Image(systemName: set.status == .completed ? "checkmark" : "circle")
                             .font(.system(size: 17, weight: .bold))
@@ -197,8 +222,12 @@ struct REPWorkoutView: View {
                 }
             }
 
-            Button { store.addSet(exerciseIndex: index) } label: {
-                Label("Add set", systemImage: "plus").font(.subheadline.weight(.medium))
+            HStack {
+                Button { store.addSet(exerciseIndex: index) } label: {
+                    Label("Add set", systemImage: "plus").font(.subheadline.weight(.medium))
+                }
+                Spacer()
+                Text("\(exercise.rest)s rest").font(.caption).foregroundStyle(.secondary)
             }
             .foregroundStyle(REPBrand.red)
         }

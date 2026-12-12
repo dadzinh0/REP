@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct REPProgramView: View {
     @ObservedObject var store: REPStore
+    @State private var showTrainingOptions = false
     @State private var showProgramEditor = false
     @State private var showRenameProgram = false
     @State private var showProgramImport = false
@@ -42,6 +43,7 @@ struct REPProgramView: View {
                     HStack(spacing: 10) {
                         Button { showProgramEditor = true } label: { Label("New program", systemImage: "plus") }
                         Menu {
+                            Button { showTrainingOptions = true } label: { Label("Training options", systemImage: "slider.horizontal.3") }
                             Button { showProgramImport = true } label: { Label("Import plain text", systemImage: "text.alignleft") }
                             Button { beginExport() } label: { Label("Export backup", systemImage: "square.and.arrow.up") }
                             Button { restoring = true } label: { Label("Restore backup", systemImage: "square.and.arrow.down") }
@@ -83,6 +85,7 @@ struct REPProgramView: View {
         .navigationTitle("Program")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { REPThemeMenu(store: store) } }
+        .sheet(isPresented: $showTrainingOptions) { REPTrainingSettingsView(store: store) }
         .sheet(isPresented: $showProgramEditor) {
             ProgramNameSheet(title: "New program", initialName: "") { name in
                 store.addProgram(name: name, days: [REPDay(name: "Workout A")])
