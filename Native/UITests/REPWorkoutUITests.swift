@@ -202,4 +202,66 @@ final class REPWorkoutUITests: XCTestCase {
         rows.element(boundBy: 0).tap()
         XCTAssertTrue(app.staticTexts["70 kg × 10"].exists)
     }
+    private func chooseEquipment(_ title: String) {
+        let picker = app.buttons["equipment.type"]; reveal(picker); picker.tap()
+        app.buttons[title].tap()
+    }
+    func testEquipmentSpecificCalculatorAndProgramCorrection() {
+        launch(); start()
+        XCTAssertTrue(app.buttons["exercise.plates.bench"].exists, "Legacy Bench Press should infer barbell")
+        app.buttons["exercise.tools.bench"].tap()
+        chooseEquipment("Dumbbell")
+        app.buttons["equipment.save"].tap(); app.buttons["tools.done"].tap()
+        XCTAssertFalse(app.buttons["exercise.plates.bench"].exists)
+        XCTAssertTrue(app.buttons["exercise.warmup.bench"].exists)
+        XCTAssertTrue(app.buttons["exercise.progress.bench"].exists)
+        app.buttons["exercise.tools.bench"].tap()
+        XCTAssertFalse(app.segmentedControls["tools.section"].buttons["Plates"].exists)
+        chooseEquipment("Smith machine")
+        let custom = app.switches["equipment.customResistance"]; reveal(custom); custom.tap()
+        replace(app.textFields["equipment.resistance"], with: "10")
+        app.buttons["keyboard.done"].tap()
+        app.buttons["equipment.save"].tap(); app.buttons["tools.done"].tap()
+        let plates = app.buttons["exercise.plates.bench"]; reveal(plates); plates.tap()
+        XCTAssertTrue(app.staticTexts["tools.plateResult"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["tools.plateResult"].label, "20 kg", "50 total minus 10 starting resistance requires 20 on each side")
+        screenshot("09-iphone11-smith-starting-resistance")
+        app.buttons["tools.done"].tap()
+        app.tabBars.buttons["Program"].tap()
+        let editor = app.buttons["program.exercise.bench"]; reveal(editor); editor.tap()
+        chooseEquipment("Selectorized machine")
+        app.buttons["program.exercise.save"].tap()
+        app.tabBars.buttons["Workout"].tap()
+        XCTAssertFalse(app.buttons["exercise.plates.bench"].exists)
+        XCTAssertTrue(app.buttons["exercise.warmup.bench"].exists)
+        app.terminate(); launch(keep: true)
+        XCTAssertFalse(app.buttons["exercise.plates.bench"].exists)
+    }
+
+    func testPersistentNotesFromWorkoutAndProgram() {
+        launch(); start()
+        let notes = "Seat 4\nGrip neutral\nBench 30 degrees"
+        let button = app.buttons["exercise.notes.bench"]; reveal(button); button.tap()
+        let input = app.textViews["notes.text"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5)); input.tap(); input.typeText(notes)
+        app.buttons["notes.save"].tap()
+        XCTAssertFalse(app.staticTexts[notes].exists, "Exercise notes stay collapsed")
+        app.tabBars.buttons["Program"].tap()
+        let programNotes = app.buttons["program.notes.bench"]; reveal(programNotes); programNotes.tap()
+        XCTAssertEqual(app.textViews["notes.text"].value as? String, notes)
+        app.textViews["notes.text"].tap(); app.textViews["notes.text"].typeText("\nTempo controlled")
+        let expected = notes + "\nTempo controlled"
+        XCTAssertEqual(app.textViews["notes.text"].value as? String, expected)
+        screenshot("10-iphone11-persistent-exercise-notes")
+        app.buttons["notes.save"].tap()
+        app.tabBars.buttons["Workout"].tap()
+        finish(); start()
+        reveal(button); button.tap()
+        XCTAssertEqual(app.textViews["notes.text"].value as? String, expected)
+        app.buttons["notes.cancel"].tap()
+        app.terminate(); launch(keep: true)
+        let restored = app.buttons["exercise.notes.bench"]; reveal(restored); restored.tap()
+        XCTAssertEqual(app.textViews["notes.text"].value as? String, expected)
+    }
+
 }

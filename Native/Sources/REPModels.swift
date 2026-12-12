@@ -47,12 +47,17 @@ struct REPExercise: Codable, Identifiable {
     var kind: String = "isolation"
     var increment: Double = 2.5
     var loadType: String?
+    var equipment: REPEquipment? = nil
+    var startingResistance: Double? = nil
+    var instructions = ""
+    var resolvedEquipment: REPEquipment { equipment ?? REPEquipment.infer(name: name, loadType: loadType) }
 
-    enum CodingKeys: String, CodingKey { case id, name, sets, reps, muscle, rest, kind, increment, loadType }
+    enum CodingKeys: String, CodingKey { case id, name, sets, reps, muscle, rest, kind, increment, loadType, equipment, startingResistance, instructions }
 
-    init(id: String = UUID().uuidString.lowercased(), name: String, sets: Int = 3, reps: String = "8–12", muscle: String = "Other", rest: Int = 90, kind: String = "isolation", increment: Double = 2.5, loadType: String? = nil) {
+    init(id: String = UUID().uuidString.lowercased(), name: String, sets: Int = 3, reps: String = "8–12", muscle: String = "Other", rest: Int = 90, kind: String = "isolation", increment: Double = 2.5, loadType: String? = nil, equipment: REPEquipment? = nil, startingResistance: Double? = nil, instructions: String = "") {
         self.id = id; self.name = name; self.sets = sets; self.reps = reps; self.muscle = muscle
         self.rest = rest; self.kind = kind; self.increment = increment; self.loadType = loadType
+        self.equipment = equipment; self.startingResistance = startingResistance; self.instructions = instructions
     }
 
     init(from decoder: Decoder) throws {
@@ -66,6 +71,9 @@ struct REPExercise: Codable, Identifiable {
         kind = try values.decodeIfPresent(String.self, forKey: .kind) ?? "isolation"
         increment = try values.decodeIfPresent(Double.self, forKey: .increment) ?? 2.5
         loadType = try values.decodeIfPresent(String.self, forKey: .loadType)
+        equipment = try values.decodeIfPresent(REPEquipment.self, forKey: .equipment)
+        startingResistance = try values.decodeIfPresent(Double.self, forKey: .startingResistance)
+        instructions = try values.decodeIfPresent(String.self, forKey: .instructions) ?? ""
     }
 }
 
@@ -153,6 +161,10 @@ struct REPRestTimer: Codable {
 
 struct REPWorkoutExercise: Codable, Identifiable {
     var loadType: String? = nil
+    var equipment: REPEquipment? = nil
+    var startingResistance: Double? = nil
+    var instructions = ""
+    var resolvedEquipment: REPEquipment { equipment ?? REPEquipment.infer(name: name, loadType: loadType) }
     var exerciseId: String
     var name: String
     var muscle: String = "Other"
@@ -167,7 +179,7 @@ struct REPWorkoutExercise: Codable, Identifiable {
 
     var id: String { exerciseId }
 
-    enum CodingKeys: String, CodingKey { case loadType, exerciseId, name, muscle, targetSets, targetReps, rest, increment, skipped, notes, rirEnabled, sets }
+    enum CodingKeys: String, CodingKey { case loadType, equipment, startingResistance, instructions, exerciseId, name, muscle, targetSets, targetReps, rest, increment, skipped, notes, rirEnabled, sets }
 
     init(exerciseId: String, name: String, muscle: String = "Other", targetSets: Int, targetReps: String, rest: Int = 90, increment: Double = 2.5, skipped: Bool = false, notes: String = "", rirEnabled: Bool = false, sets: [REPSet]) {
         self.exerciseId = exerciseId; self.name = name; self.muscle = muscle; self.targetSets = targetSets
@@ -178,6 +190,9 @@ struct REPWorkoutExercise: Codable, Identifiable {
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         loadType = try values.decodeIfPresent(String.self, forKey: .loadType)
+        equipment = try values.decodeIfPresent(REPEquipment.self, forKey: .equipment)
+        startingResistance = try values.decodeIfPresent(Double.self, forKey: .startingResistance)
+        instructions = try values.decodeIfPresent(String.self, forKey: .instructions) ?? ""
         exerciseId = try values.decode(String.self, forKey: .exerciseId)
         name = try values.decode(String.self, forKey: .name)
         muscle = try values.decodeIfPresent(String.self, forKey: .muscle) ?? "Other"
@@ -267,12 +282,14 @@ struct REPBackup: Codable {
 
     private static func validExercise(_ exercise: REPExercise) -> Bool {
         !exercise.id.isEmpty && !exercise.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        (exercise.startingResistance.map { $0.isFinite && (0...2000).contains($0) } ?? true) &&
         (0...30).contains(exercise.sets) && !exercise.reps.isEmpty && (0...900).contains(exercise.rest)
     }
 
     private static func validWorkout(_ workout: REPWorkout) -> Bool {
         workout.startedAt.isFinite && (workout.weightUnit.map { ["kg", "lb"].contains($0) } ?? true) && workout.exercises.allSatisfy { exercise in
-            !exercise.exerciseId.isEmpty && !exercise.name.isEmpty && (0...30).contains(exercise.targetSets) &&
+            !exercise.exerciseId.isEmpty && !exercise.name.isEmpty &&
+            (exercise.startingResistance.map { $0.isFinite && (0...2000).contains($0) } ?? true) && (0...30).contains(exercise.targetSets) &&
             !exercise.targetReps.isEmpty && exercise.sets.allSatisfy { set in
                 set.weight.isEmpty || Double(set.weight).map(\.isFinite) == true
             } && exercise.sets.allSatisfy { set in

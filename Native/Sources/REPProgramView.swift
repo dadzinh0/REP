@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct REPProgramView: View {
     @ObservedObject var store: REPStore
+    @State private var notesExercise: REPExercise?
     @State private var showTrainingOptions = false
     @State private var showProgramEditor = false
     @State private var showRenameProgram = false
@@ -87,6 +88,7 @@ struct REPProgramView: View {
         .navigationTitle("Program")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { REPThemeMenu(store: store) } }
+        .sheet(item: $notesExercise) { REPExerciseNotesView(store: store, exerciseID: $0.id, name: $0.name, text: store.definition(for: $0.id)?.instructions ?? $0.instructions) }
         .sheet(isPresented: $showTrainingOptions) { REPTrainingSettingsView(store: store) }
         .sheet(isPresented: $showProgramEditor) {
             ProgramNameSheet(title: "New program", initialName: "") { name in
@@ -159,6 +161,7 @@ struct REPProgramView: View {
                 Text("No exercises yet").font(.subheadline).foregroundStyle(.secondary)
             } else {
                 ForEach(day.exercises) { exercise in
+                    HStack(spacing: 12) {
                     Button {
                         exerciseEditor = ExerciseEditorContext(programID: program.id, dayID: day.id, exercise: exercise)
                     } label: {
@@ -175,6 +178,9 @@ struct REPProgramView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("program.exercise." + exercise.id)
+                    Button("Notes") { notesExercise = exercise }.font(.caption).foregroundStyle(.secondary).buttonStyle(.borderless).accessibilityIdentifier("program.notes." + exercise.id)
+                    }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button("Delete", role: .destructive) { store.deleteExercise(exercise.id, programID: program.id, dayID: day.id) }
                     }
@@ -302,6 +308,10 @@ private struct ExerciseEditorSheet: View {
     @State private var rest: Int
     @State private var increment: Double
     @State private var loadType: String
+    @State private var equipment: REPEquipment
+    @State private var customResistance: Bool
+    @State private var resistance: Double
+    @FocusState private var editing: Bool
     @State private var confirmDelete = false
 
     init(store: REPStore, context: ExerciseEditorContext) {
@@ -314,6 +324,10 @@ private struct ExerciseEditorSheet: View {
         _rest = State(initialValue: exercise?.rest ?? 90)
         _increment = State(initialValue: exercise?.increment ?? 2.5)
         _loadType = State(initialValue: exercise?.loadType ?? "weighted")
+        let inferred = exercise?.resolvedEquipment ?? .other
+        _equipment = State(initialValue: inferred)
+        _customResistance = State(initialValue: exercise?.startingResistance != nil)
+        _resistance = State(initialValue: inferred.startingResistance(override: exercise?.startingResistance, barWeight: store.unit == "kg" ? store.backup.preferences.training.barKg : store.backup.preferences.training.barLb))
     }
 
     var body: some View {
@@ -341,6 +355,9 @@ private struct ExerciseEditorSheet: View {
                         Text("Assisted").tag("assisted")
                     }
                 }
+                Section("Equipment") {
+                    REPEquipmentFields(equipment: $equipment, customResistance: $customResistance, resistance: $resistance, unit: store.unit, focus: $editing)
+                }
                 if context.exercise != nil {
                     Section {
                         Button("Delete exercise", role: .destructive) { confirmDelete = true }
@@ -359,14 +376,17 @@ private struct ExerciseEditorSheet: View {
                             sets: sets, reps: reps.trimmingCharacters(in: .whitespacesAndNewlines),
                             muscle: muscle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Other" : muscle,
                             rest: rest, kind: rest >= 150 ? "compound" : "isolation",
-                            increment: max(0, increment), loadType: loadType
+                            increment: max(0, increment), loadType: loadType, equipment: equipment,
+                            startingResistance: equipment.usesPlates && customResistance ? resistance : nil, instructions: store.definition(for: context.exercise?.id ?? "")?.instructions ?? context.exercise?.instructions ?? ""
                         )
                         store.saveExercise(exercise, programID: context.programID, dayID: context.dayID)
                         dismiss()
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || reps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || reps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (equipment.usesPlates && customResistance && (!resistance.isFinite || !(0...2000).contains(resistance))))
+                    .accessibilityIdentifier("program.exercise.save")
                 }
             }
+            .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = false }.accessibilityIdentifier("keyboard.done") } }
             .confirmationDialog("Delete this exercise?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete exercise", role: .destructive) {
                     if let exercise = context.exercise {

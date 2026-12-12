@@ -116,6 +116,11 @@ final class REPStore: ObservableObject {
             } else {
                 data.programs[p].days[d].exercises.append(exercise)
             }
+            if let index = data.activeWorkout?.exercises.firstIndex(where: { $0.exerciseId == exercise.id }) {
+                data.activeWorkout?.exercises[index].equipment = exercise.resolvedEquipment
+                data.activeWorkout?.exercises[index].startingResistance = exercise.startingResistance
+                data.activeWorkout?.exercises[index].instructions = exercise.instructions
+            }
         }
     }
 
@@ -146,6 +151,9 @@ final class REPStore: ObservableObject {
             var item = REPWorkoutExercise(exerciseId: exercise.id, name: exercise.name, muscle: exercise.muscle,
                 targetSets: exercise.sets, targetReps: exercise.reps, rest: exercise.rest, increment: exercise.increment, sets: sets)
             item.loadType = exercise.loadType
+            item.equipment = exercise.resolvedEquipment
+            item.startingResistance = exercise.startingResistance
+            item.instructions = exercise.instructions
             return item
         }
         var workout = REPWorkout(startedAt: Self.nowMilliseconds, programId: program.id, programName: program.name, dayId: day.id, dayName: day.name, exercises: exercises)
@@ -312,6 +320,7 @@ final class REPStore: ObservableObject {
                 for p in data.programs.indices {
                     for d in data.programs[p].days.indices {
                         for e in data.programs[p].days[d].exercises.indices {
+                            if let resistance = data.programs[p].days[d].exercises[e].startingResistance { data.programs[p].days[d].exercises[e].startingResistance = REPTraining.convert(resistance, from: oldUnit, to: unit) }
                             data.programs[p].days[d].exercises[e].increment = REPTraining.convert(data.programs[p].days[d].exercises[e].increment, from: oldUnit, to: unit)
                         }
                     }
@@ -486,6 +495,7 @@ extension REPStore {
         let originalUnit = workout.weightUnit ?? unit
         if originalUnit != unit {
             for e in workout.exercises.indices {
+                if let resistance = workout.exercises[e].startingResistance { workout.exercises[e].startingResistance = REPTraining.convert(resistance, from: originalUnit, to: unit) }
                 workout.exercises[e].increment = REPTraining.convert(workout.exercises[e].increment, from: originalUnit, to: unit)
                 for s in workout.exercises[e].sets.indices {
                     if let weight = Double(workout.exercises[e].sets[s].weight) {
@@ -523,5 +533,51 @@ extension REPStore {
             return "Next session: +" + REPTraining.number(exercise.increment) + " " + unit + ". All working sets reached " + String(range.upperBound) + " reps."
         }
         return "Next: +" + REPTraining.number(exercise.increment) + " " + unit + " when all " + String(exercise.targetSets) + " sets reach " + String(range.upperBound) + " reps at the same weight."
+    }
+}
+
+extension REPStore {
+    func definition(for exerciseID: String) -> REPExercise? {
+        backup.programs.flatMap(\.days).flatMap(\.exercises).first { $0.id == exerciseID }
+    }
+    func equipment(for exercise: REPWorkoutExercise) -> REPEquipment {
+        exercise.equipment ?? definition(for: exercise.exerciseId)?.resolvedEquipment ?? exercise.resolvedEquipment
+    }
+    func startingResistance(for exercise: REPWorkoutExercise) -> Double? {
+        exercise.equipment == nil ? definition(for: exercise.exerciseId)?.startingResistance ?? exercise.startingResistance : exercise.startingResistance
+    }
+    func instructions(for exercise: REPWorkoutExercise) -> String {
+        definition(for: exercise.exerciseId)?.instructions ?? exercise.instructions
+    }
+    func saveEquipment(exerciseID: String, equipment: REPEquipment, startingResistance: Double?) {
+        guard startingResistance.map({ $0.isFinite && (0...2000).contains($0) }) ?? true else { return }
+        update { data in
+            for p in data.programs.indices {
+                for d in data.programs[p].days.indices {
+                    for e in data.programs[p].days[d].exercises.indices where data.programs[p].days[d].exercises[e].id == exerciseID {
+                        data.programs[p].days[d].exercises[e].equipment = equipment
+                        data.programs[p].days[d].exercises[e].startingResistance = startingResistance
+                    }
+                }
+            }
+            if let e = data.activeWorkout?.exercises.firstIndex(where: { $0.exerciseId == exerciseID }) {
+                data.activeWorkout?.exercises[e].equipment = equipment
+                data.activeWorkout?.exercises[e].startingResistance = startingResistance
+            }
+        }
+    }
+    func saveInstructions(exerciseID: String, text: String) {
+        update { data in
+            for p in data.programs.indices {
+                for d in data.programs[p].days.indices {
+                    for e in data.programs[p].days[d].exercises.indices where data.programs[p].days[d].exercises[e].id == exerciseID {
+                        data.programs[p].days[d].exercises[e].instructions = text
+                    }
+                }
+            }
+            if let e = data.activeWorkout?.exercises.firstIndex(where: { $0.exerciseId == exerciseID }) {
+                data.activeWorkout?.exercises[e].instructions = text
+            }
+        }
     }
 }

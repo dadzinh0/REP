@@ -3,6 +3,7 @@ import SwiftUI
 struct REPWorkoutView: View {
     @ObservedObject var store: REPStore
     @FocusState private var focusedField: String?
+    @State private var notesExercise: REPWorkoutExercise?
     @State private var toolExercise: REPToolContext?
     @State private var deloadExercise: REPWorkoutExercise?
     @State private var deloadWeight = 0.0
@@ -17,6 +18,7 @@ struct REPWorkoutView: View {
                 workoutPicker
             }
         }
+        .sheet(item: $notesExercise) { REPExerciseNotesView(store: store, exerciseID: $0.exerciseId, name: $0.name, text: store.instructions(for: $0)) }
         .sheet(item: $toolExercise) { REPExerciseToolsView(store: store, exercise: $0.exercise, initialTool: $0.tool) }
         .confirmationDialog("Apply deload?", isPresented: Binding(get: { deloadExercise != nil }, set: { if !$0 { deloadExercise = nil } }), titleVisibility: .visible) {
             Button("Use " + REPTraining.number(deloadWeight) + " " + store.unit) {
@@ -159,7 +161,7 @@ struct REPWorkoutView: View {
                 Spacer()
                 Button { focusedField = nil; toolExercise = REPToolContext(exercise: exercise, tool: "weight") } label: {
                     Image(systemName: "ellipsis.circle").frame(minWidth: 32, minHeight: 32)
-                }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Tools for " + exercise.name)
+                }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Tools for " + exercise.name).accessibilityIdentifier("exercise.tools." + exercise.exerciseId)
             }
             if let previous {
                 Text("LAST  ·  " + previous.sets.filter { $0.status == .completed && !$0.warmup }.map { "\($0.weight.isEmpty ? "—" : $0.weight) × \($0.reps.isEmpty ? "—" : $0.reps)" }.joined(separator: "   "))
@@ -243,9 +245,13 @@ struct REPWorkoutView: View {
             HStack(spacing: 18) {
                 if (exercise.loadType ?? "weighted") == "weighted" {
                     Button("Warm-up") { toolExercise = REPToolContext(exercise: exercise, tool: "warmup") }.accessibilityIdentifier("exercise.warmup." + exercise.exerciseId)
+                }
+                if store.equipment(for: exercise).usesPlates {
                     Button("Plates") { toolExercise = REPToolContext(exercise: exercise, tool: "plates") }.accessibilityIdentifier("exercise.plates." + exercise.exerciseId)
                 }
                 Button("Progress") { toolExercise = REPToolContext(exercise: exercise, tool: "progress") }.accessibilityIdentifier("exercise.progress." + exercise.exerciseId)
+                Button("Notes") { notesExercise = exercise }.accessibilityIdentifier("exercise.notes." + exercise.exerciseId)
+                    .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             }.font(.caption.weight(.semibold)).buttonStyle(.plain).foregroundStyle(REPBrand.red)
         }

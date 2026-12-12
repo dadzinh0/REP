@@ -95,7 +95,7 @@ enum REPTraining {
         var remainder: Double
     }
     static func plates(target: Double, bar: Double, inventory: [REPPlate]) -> PlateResult? {
-        guard target.isFinite, bar.isFinite, target >= bar, bar > 0, target <= 2000,
+        guard target.isFinite, bar.isFinite, target >= bar, bar >= 0, target <= 2000,
               inventory.count <= 15, inventory.allSatisfy({ $0.weight.isFinite && $0.weight > 0 && $0.weight <= 100 && (0...20).contains($0.pairs) }) else { return nil }
         let goal = Int(floor((target - bar) * 50 + 0.00001))
         // Bounded subset sum handles available pairs, including inventories where greedy selection fails.

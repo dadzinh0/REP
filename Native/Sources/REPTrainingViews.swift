@@ -87,13 +87,15 @@ struct REPPlateSettings: View {
     @Binding var options: REPTrainingOptions
     let unit: String
     let focus: FocusState<Bool>.Binding
+    var showBar = true
     private var bar: Binding<Double> { unit == "kg" ? $options.barKg : $options.barLb }
     private var plates: Binding<[REPPlate]> { unit == "kg" ? $options.platesKg : $options.platesLb }
     var body: some View {
-        HStack {
+        if showBar { HStack {
             Text("Barbell")
             TextField("Weight", value: bar, format: .number).keyboardType(.decimalPad).focused(focus).multilineTextAlignment(.trailing)
             Text(unit).foregroundStyle(.secondary)
+        }
         }
         ForEach(plates.wrappedValue.indices, id: \.self) { index in
             HStack {
@@ -127,6 +129,9 @@ struct REPExerciseToolsView: View {
     @State private var plateResult: REPTraining.PlateResult?
     @State private var tool: String
     @State private var showRecords = false
+    @State private var equipment: REPEquipment
+    @State private var customResistance: Bool
+    @State private var resistance: Double
 
     init(store: REPStore, exercise: REPWorkoutExercise, initialTool: String = "weight") {
         self.store = store; exerciseID = exercise.exerciseId
@@ -134,12 +139,20 @@ struct REPExerciseToolsView: View {
         _weight = State(initialValue: Double(pending?.weight ?? "") ?? 0)
         _increment = State(initialValue: exercise.increment)
         _options = State(initialValue: store.backup.preferences.training)
-        _tool = State(initialValue: initialTool)
+        let inferred = store.equipment(for: exercise)
+        _equipment = State(initialValue: inferred)
+        let starting = store.startingResistance(for: exercise)
+        _customResistance = State(initialValue: starting != nil)
+        _resistance = State(initialValue: inferred.startingResistance(override: starting, barWeight: store.unit == "kg" ? store.backup.preferences.training.barKg : store.backup.preferences.training.barLb))
+        _tool = State(initialValue: initialTool == "plates" && !inferred.usesPlates ? "weight" : initialTool)
     }
     private var exercise: REPWorkoutExercise? { store.activeWorkout?.exercises.first { $0.exerciseId == exerciseID } }
     private var warmups: [REPSet] { REPTraining.warmups(weight: weight, unit: store.unit, options: options) }
+    private var starting: Double { equipment.startingResistance(override: customResistance ? resistance : nil, barWeight: store.unit == "kg" ? options.barKg : options.barLb) }
+    private var validResistance: Bool { !customResistance || (resistance.isFinite && (0...2000).contains(resistance)) }
     private func calculate() {
-        plateResult = REPTraining.plates(target: weight, bar: store.unit == "kg" ? options.barKg : options.barLb,
+        guard equipment.usesPlates, validResistance else { plateResult = nil; return }
+        plateResult = REPTraining.plates(target: weight, bar: starting,
             inventory: store.unit == "kg" ? options.platesKg : options.platesLb)
     }
     var body: some View {
@@ -148,7 +161,7 @@ struct REPExerciseToolsView: View {
                 Section {
                     Picker("Tool", selection: $tool) {
                         Text("Weight").tag("weight"); Text("Warm-up").tag("warmup")
-                        Text("Plates").tag("plates"); Text("Progress").tag("progress")
+                        if equipment.usesPlates { Text("Plates").tag("plates") }; Text("Progress").tag("progress")
                     }.pickerStyle(.segmented).accessibilityIdentifier("tools.section")
                 }
                 if tool != "progress" {
@@ -167,6 +180,15 @@ struct REPExerciseToolsView: View {
                         }
                     }
                 }
+                if tool == "weight" || tool == "plates" {
+                    Section("Equipment") {
+                        REPEquipmentFields(equipment: $equipment, customResistance: $customResistance, resistance: $resistance, unit: store.unit, focus: $editing)
+                        Button("Save equipment") {
+                            store.saveEquipment(exerciseID: exerciseID, equipment: equipment, startingResistance: equipment.usesPlates && customResistance ? resistance : nil)
+                            editing = false
+                        }.disabled(!validResistance).accessibilityIdentifier("equipment.save")
+                    }
+                }
                 if tool == "warmup" {
                     Section("Warm-up sets") {
                         if warmups.isEmpty { Text("Enter a working weight above zero to calculate warm-ups.").foregroundStyle(.secondary) }
@@ -179,18 +201,18 @@ struct REPExerciseToolsView: View {
                         DisclosureGroup("Customize warm-ups") { REPWarmupSettings(options: $options, unit: store.unit, focus: $editing) }
                     } footer: { Text("Unlogged warm-ups are replaced; logged ones stay. Warm-ups do not affect working-set totals, progression or records.") }
                 }
-                if tool == "plates" {
+                if tool == "plates" && equipment.usesPlates {
                     Section("Plates on each side") {
                         if let result = plateResult {
-                            Text(result.perSide.isEmpty ? "Bar only" : result.perSide.map(REPTraining.number).joined(separator: " + ") + " " + store.unit)
+                            Text(result.perSide.isEmpty ? "Starting resistance only" : result.perSide.map(REPTraining.number).joined(separator: " + ") + " " + store.unit)
                                 .font(.headline).monospacedDigit().accessibilityIdentifier("tools.plateResult")
-                            LabeledContent("Total including bar", value: REPTraining.number(result.actual) + " " + store.unit)
+                            LabeledContent("Total including starting resistance", value: REPTraining.number(result.actual) + " " + store.unit)
                             if result.remainder > 0.001 { Text("\(REPTraining.number(result.remainder)) \(store.unit) below target with this inventory.").font(.footnote).foregroundStyle(.secondary) }
-                        } else { Text("Target must be at least the bar weight and no more than 2,000 units.").font(.footnote).foregroundStyle(.secondary) }
+                        } else { Text("Target must be at least the starting resistance and no more than 2,000 units.").font(.footnote).foregroundStyle(.secondary) }
                         Button("Calculate plates") { editing = false; calculate() }.disabled(!options.isValid).accessibilityIdentifier("tools.calculate")
                     }
                     Section {
-                        DisclosureGroup("Bar and available plates") { REPPlateSettings(options: $options, unit: store.unit, focus: $editing) }
+                        DisclosureGroup("Available plates") { REPPlateSettings(options: $options, unit: store.unit, focus: $editing, showBar: false) }
                         Button("Save plate settings") { store.saveTrainingOptions(options); calculate() }.disabled(!options.isValid)
                     }
                 }
@@ -219,6 +241,9 @@ struct REPExerciseToolsView: View {
             }
             .task(id: tool) { if tool == "plates" { calculate() } }
             .onChange(of: weight) { _, _ in plateResult = nil }
+            .onChange(of: equipment) { _, value in plateResult = nil; if tool == "plates" && !value.usesPlates { tool = "weight" } }
+            .onChange(of: resistance) { _, _ in plateResult = nil }
+            .onChange(of: customResistance) { _, _ in plateResult = nil }
             .onChange(of: options) { _, value in
                 if tool == "progress", value.isValid { store.saveTrainingOptions(value) }
                 plateResult = nil
