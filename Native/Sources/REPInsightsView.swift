@@ -89,7 +89,7 @@ struct REPInsightsView: View {
     var body: some View {
         let selected = performances
         let records = REPRecords(performances: selected, displayUnit: unit)
-        let points = points(selected)
+        let graphPoints = points(selected)
         let volume = REPVolumeReport(workouts: workouts, unit: unit, legacyUnit: unit, since: since)
         NavigationStack {
             List {
@@ -119,9 +119,9 @@ struct REPInsightsView: View {
                         }
                     }
                     Section("Working weight · " + unit) {
-                        if points.isEmpty { Text("No weighted working sets in this range.").foregroundStyle(.secondary) }
+                        if graphPoints.isEmpty { Text("No weighted working sets in this range.").foregroundStyle(.secondary) }
                         else {
-                            Chart(points) { point in
+                            Chart(graphPoints) { point in
                                 LineMark(x: .value("Date", point.date), y: .value(unit, point.weight)).foregroundStyle(REPBrand.red)
                                 PointMark(x: .value("Date", point.date), y: .value(unit, point.weight)).foregroundStyle(REPBrand.red)
                             }.frame(height: 190).accessibilityLabel("Maximum completed working weight per session in " + unit)

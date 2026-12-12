@@ -32,3 +32,23 @@ Squat | 3 x 5 | 180
 ```
 
 The original PWA files remain at the repository root as a fallback and as the source of compatible JSON backups. Native REP never reads Safari storage directly; transfer data with the PWA's JSON export and native restore.
+
+## Training tools
+
+The three tabs remain Workout, Program and History. New training options are opt-in under **Program → ⋯ → Training options**. Double progression and deload suggestions both default to off. Configure each exercise's weight increment in its existing editor. New sessions prefill the previous weights and the lower end of the rep target. Use −/+ next to reps, tap the circle to complete a set and start rest, or tap a number for manual editing. Clearing reps still prevents completion.
+
+Double progression applies the configured increment to the next session when all previous working sets reached the current upper target at the same weight. Mixed-load sessions do not automatically increase. Deload suggestions require consecutive sessions at the same weight missing the lower rep target or planned set count. They only change remaining pending working sets after confirmation. Individual edits and the exercise menu's working-weight override always remain available.
+
+Each Workout exercise's **⋯** opens the working-weight override, warm-up calculator, plate calculator and records. Warm-up percentages, reps and rounding are customizable; pending warm-ups can be replaced without removing logged warm-ups. Warm-ups never contribute to working-set counts, progression, records or volume. Plate inventories are finite pairs, maintained separately for kg and lb. The calculator returns a symmetric load at or below target and explicitly reports any shortfall. Calculations run only on request.
+
+**History → chart button** opens records, native Swift Charts with 30-day/90-day/year/all ranges, and weekly/exercise/muscle volumes. Records use completed working sets. Repetition records include an all-time maximum and best reps at each load. Estimated 1RM uses Epley for 2–12 reps and logged weight for singles; it is an estimate, not a measured maximum. Assisted and bodyweight loads are excluded from weight records, weight charts and volume load. Rep and set counts still apply. Missing weights contribute sets/reps but no volume load. Muscle volume uses the assigned group; unassigned groups stay unassigned.
+
+Open a saved workout to edit weights, reps, statuses or sets, or resume it in Workout. Edits are drafts until Save and update records/graphs/volume from the source sets. Resuming keeps the original history entry as a recovery copy; Finish replaces that entry by ID, and Discard preserves it. Resume is unavailable while another workout is active. Resumed duration adds the new session time rather than the interval between sessions.
+
+Backups remain REP v1 JSON with optional training settings and per-session units. Old PWA/native backups load with advanced features off. Old sessions without unit metadata use the backup's weight unit; changing units stamps these sessions before conversion. Old sessions without load-type metadata are treated as weighted because their historical load type cannot be recovered reliably. Restored legacy data cannot reconstruct units or muscle assignments that were never recorded. New metadata may be discarded if a new backup is round-tripped through the old PWA; keep native exports for full fidelity.
+
+Energy behavior is retained: finite foreground countdown schedule, Low Power Mode cadence, timestamp-based notifications, debounced text persistence with critical/background flush, normal auto-lock and no background execution. Charts use a snapshot when opened and do not poll.
+
+### Release verification
+
+The native suite covers backup compatibility, rep completion guards, countdown schedules, debounced saves, progression, opt-in deloads, warm-up exclusions, finite plate inventories, unit conversion, edits, resume identity and recalculated records/volume. The workflow also verifies the packaged launch screen and `com.rep.workout` bundle identifier. Windows cannot run an interactive iOS simulator; physical iPhone tests remain necessary for rep controls with the keyboard, draft editing, swipe gestures, calculator sheets, VoiceOver/Dynamic Type, chart readability, background/locked-device rest notifications and extended battery behavior.

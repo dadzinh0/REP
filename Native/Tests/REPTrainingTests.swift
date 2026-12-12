@@ -1,0 +1,158 @@
+import XCTest
+@testable import REP
+
+final class REPTrainingTests: XCTestCase {
+    @MainActor private func makeStore() -> REPStore {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let store = REPStore(storageURL: folder.appendingPathComponent("data.json"))
+        store.addProgram(name: "Plan", days: [REPDay(name: "A", exercises: [REPExercise(id: "lift", name: "Squat", sets: 2, reps: "6–8", rest: 0, increment: 2.5)])])
+        return store
+    }
+    @MainActor private func record(_ store: REPStore, reps: String = "8", weight: String = "50") {
+        store.startWorkout(day: store.activeProgram!.days[0])
+        store.update { data in
+            for s in data.activeWorkout!.exercises[0].sets.indices {
+                data.activeWorkout!.exercises[0].sets[s].weight = weight
+                data.activeWorkout!.exercises[0].sets[s].reps = reps
+                data.activeWorkout!.exercises[0].sets[s].status = .completed
+            }
+        }
+        store.finishWorkout()
+    }
+    func testProgressionRequiresAllWorkingSetsAndIgnoresWarmups() {
+        var exercise = REPWorkoutExercise(exerciseId: "e", name: "Lift", targetSets: 2, targetReps: "6–8", sets: [REPSet(weight: "50", reps: "8", status: .completed), REPSet(weight: "50", reps: "8", status: .completed), REPSet(weight: "20", reps: "3", warmup: true)])
+        XCTAssertTrue(REPTraining.reachedUpper(exercise, planned: 2, target: "6–8"))
+        exercise.sets[1].reps = "7"
+        XCTAssertFalse(REPTraining.reachedUpper(exercise, planned: 2, target: "6–8"))
+        exercise.sets[1].reps = "8"; exercise.sets[1].status = .pending
+        XCTAssertFalse(REPTraining.reachedUpper(exercise, planned: 2, target: "6–8"))
+        exercise.sets[1].status = .completed; exercise.sets[1].weight = "45"
+        XCTAssertFalse(REPTraining.reachedUpper(exercise, planned: 2, target: "6–8"))
+    }
+    @MainActor func testPrefillAndOptInProgressionAndManualOverride() {
+        let store = makeStore()
+        record(store)
+        store.startWorkout(day: store.activeProgram!.days[0])
+        XCTAssertEqual(store.activeWorkout?.exercises[0].sets[0].weight, "50")
+        XCTAssertEqual(store.activeWorkout?.exercises[0].sets[0].reps, "6")
+        store.adjustReps(exerciseIndex: 0, setIndex: 0, by: 1)
+        XCTAssertEqual(store.activeWorkout?.exercises[0].sets[0].reps, "7")
+        store.discardWorkout()
+        var options = store.backup.preferences.training; options.progression = true
+        store.saveTrainingOptions(options)
+        store.startWorkout(day: store.activeProgram!.days[0])
+        XCTAssertEqual(store.activeWorkout?.exercises[0].sets[0].weight, "52.5")
+        store.toggleSet(exerciseIndex: 0, setIndex: 0)
+        XCTAssertEqual(store.activeWorkout?.exercises[0].sets[0].status, .completed)
+        store.setWorkingWeight(exerciseID: "lift", weight: 47.5)
+        XCTAssertEqual(store.activeWorkout?.exercises[0].sets[0].weight, "52.5")
+        XCTAssertEqual(store.activeWorkout?.exercises[0].sets[1].weight, "47.5")
+    }
+    @MainActor func testDeloadIsDisabledUntilEnabledAndDoesNotApplyWithoutConfirmation() {
+        let store = makeStore()
+        for _ in 0..<3 { record(store, reps: "4") }
+        store.startWorkout(day: store.activeProgram!.days[0])
+        XCTAssertNil(store.deloadWeight(for: store.activeWorkout!.exercises[0]))
+        var options = store.backup.preferences.training; options.deload = true
+        store.saveTrainingOptions(options)
+        XCTAssertEqual(store.deloadWeight(for: store.activeWorkout!.exercises[0]), 45)
+        XCTAssertEqual(store.activeWorkout?.exercises[0].sets[0].weight, "50")
+        store.setWorkingWeight(exerciseID: "lift", weight: 45)
+        XCTAssertNil(store.deloadWeight(for: store.activeWorkout!.exercises[0]))
+        XCTAssertEqual(store.history[0].exercises[0].sets[0].weight, "50")
+    }
+    func testWarmupsAndRecordsExcludeWarmupSets() {
+        let options = REPTrainingOptions()
+        let sets = REPTraining.warmups(weight: 100, unit: "kg", options: options)
+        XCTAssertEqual(sets.map(\.weight), ["40", "60", "80"])
+        XCTAssertTrue(sets.allSatisfy(\.warmup))
+        let exercise = REPWorkoutExercise(exerciseId: "e", name: "Lift", targetSets: 1, targetReps: "8", sets: [REPSet(weight: "1000", reps: "20", status: .completed, warmup: true), REPSet(weight: "50", reps: "6", status: .completed)])
+        let records = REPRecords(performances: [REPPerformance(workoutID: "w", date: .now, exercise: exercise, unit: "kg")], displayUnit: "kg")
+        XCTAssertEqual(records.maximumWeight, 50)
+        XCTAssertEqual(records.maximumReps, 6)
+        XCTAssertEqual(records.estimatedMax ?? 0, 60, accuracy: 0.001)
+        XCTAssertEqual(records.repsByWeight[50], 6)
+    }
+    func testPlateCalculatorUsesFinitePairsAndHandlesNonGreedyCases() throws {
+        let result = try XCTUnwrap(REPTraining.plates(target: 32, bar: 20, inventory: [REPPlate(weight: 4, pairs: 1), REPPlate(weight: 3, pairs: 2)]))
+        XCTAssertEqual(result.actual, 32)
+        XCTAssertEqual(result.perSide, [3, 3])
+        let limited = try XCTUnwrap(REPTraining.plates(target: 100, bar: 20, inventory: [REPPlate(weight: 20, pairs: 1)]))
+        XCTAssertEqual(limited.actual, 60)
+        XCTAssertEqual(limited.remainder, 40)
+        XCTAssertNil(REPTraining.plates(target: 10, bar: 20, inventory: []))
+        let pounds = try XCTUnwrap(REPTraining.plates(target: 135, bar: 45, inventory: [REPPlate(weight: 45, pairs: 1)]))
+        XCTAssertEqual(pounds.actual, 135)
+    }
+    @MainActor func testHistoryEditResumeFinishAndDiscardPreserveIdentity() throws {
+        let store = makeStore(); record(store)
+        var workout = store.history[0]
+        let id = workout.id
+        workout.exercises[0].sets[0].weight = "60"
+        workout.exercises[0].sets.append(REPSet(weight: "60", reps: "5", status: .completed))
+        workout.exercises[0].targetSets = 3
+        XCTAssertTrue(store.saveCompletedWorkout(workout))
+        XCTAssertEqual(REPRecords(performances: store.performances(for: "lift"), displayUnit: "kg").maximumWeight, 60)
+        XCTAssertTrue(store.resumeWorkout(id))
+        XCTAssertFalse(store.resumeWorkout(id))
+        XCTAssertFalse(store.saveCompletedWorkout(workout))
+        store.discardWorkout()
+        XCTAssertEqual(store.history.count, 1)
+        XCTAssertEqual(store.history[0].exercises[0].sets.count, 3)
+        XCTAssertTrue(store.resumeWorkout(id))
+        store.updateSet(exerciseIndex: 0, setIndex: 0, reps: "10")
+        store.finishWorkout()
+        XCTAssertEqual(store.history.count, 1)
+        XCTAssertEqual(store.history[0].id, id)
+        XCTAssertEqual(store.history[0].exercises[0].sets[0].reps, "10")
+        XCTAssertNil(store.history[0].resumedAt)
+        let restored = try REPBackupCodec.decode(store.backupData())
+        XCTAssertEqual(restored.history.count, 1)
+        XCTAssertEqual(restored.history[0].exercises[0].sets.count, 3)
+        store.deleteWorkout(id)
+        XCTAssertNil(REPRecords(performances: store.performances(for: "lift"), displayUnit: "kg").maximumWeight)
+    }
+    @MainActor func testUnitsPreserveHistoryAndConvertPrefill() throws {
+        let store = makeStore(); record(store)
+        store.setUnit("lb")
+        XCTAssertEqual(store.history[0].weightUnit, "kg")
+        store.startWorkout(day: store.activeProgram!.days[0])
+        XCTAssertEqual(Double(store.activeWorkout!.exercises[0].sets[0].weight) ?? 0, 110.231, accuracy: 0.001)
+        store.setUnit("kg")
+        XCTAssertEqual(store.unit, "lb", "Unit changes must not reinterpret an active session")
+        store.discardWorkout()
+        XCTAssertTrue(store.resumeWorkout(store.history[0].id))
+        XCTAssertEqual(store.activeWorkout?.weightUnit, "lb")
+        XCTAssertEqual(Double(store.activeWorkout!.exercises[0].sets[0].weight) ?? 0, 110.231, accuracy: 0.001)
+    }
+    @MainActor func testVolumeRecalculatesAfterEditsAndExcludesWarmups() {
+        let store = makeStore(); record(store)
+        var workout = store.history[0]
+        workout.exercises[0].muscle = "Legs"
+        workout.exercises[0].sets.append(REPSet(weight: "200", reps: "10", status: .completed, warmup: true))
+        XCTAssertTrue(store.saveCompletedWorkout(workout))
+        var report = REPVolumeReport(workouts: store.history, unit: "kg", legacyUnit: "kg")
+        XCTAssertEqual(report.weeks[0].volume.sets, 2)
+        XCTAssertEqual(report.weeks[0].volume.reps, 16)
+        XCTAssertEqual(report.weeks[0].volume.load, 800)
+        XCTAssertEqual(report.muscles[0].name, "Legs")
+        workout.exercises[0].sets.remove(at: 0)
+        XCTAssertTrue(store.saveCompletedWorkout(workout))
+        report = REPVolumeReport(workouts: store.history, unit: "kg", legacyUnit: "kg")
+        XCTAssertEqual(report.weeks[0].volume.sets, 1)
+        XCTAssertEqual(report.weeks[0].volume.load, 400)
+    }
+    func testNewSettingsDefaultAndBackupValidation() throws {
+        let options = try JSONDecoder().decode(REPTrainingOptions.self, from: Data("{}".utf8))
+        XCTAssertFalse(options.progression); XCTAssertFalse(options.deload)
+        var backup = REPBackup.initial
+        backup.preferences.training.deload = true
+        backup.preferences.training.reductionPercent = 15
+        let roundtrip = try REPBackupCodec.decode(REPBackupCodec.encode(backup))
+        XCTAssertTrue(roundtrip.preferences.training.deload)
+        XCTAssertEqual(roundtrip.preferences.training.reductionPercent, 15)
+        backup.preferences.training.failureThreshold = 0
+        XCTAssertThrowsError(try backup.validated())
+    }
+}
