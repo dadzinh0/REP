@@ -21,12 +21,12 @@ struct REPSet: Codable, Identifiable {
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
-        if let value = try values.decodeIfPresent(String.self, forKey: .weight) { weight = value }
-        else if let value = try values.decodeIfPresent(Double.self, forKey: .weight) { weight = String(value) }
+        if let value = try? values.decode(String.self, forKey: .weight) { weight = value }
+        else if let value = try? values.decode(Double.self, forKey: .weight) { weight = String(value) }
         else { weight = "" }
-        if let value = try values.decodeIfPresent(String.self, forKey: .reps) { reps = value }
-        else if let value = try values.decodeIfPresent(Int.self, forKey: .reps) { reps = String(value) }
-        else if let value = try values.decodeIfPresent(Double.self, forKey: .reps) { reps = String(value) }
+        if let value = try? values.decode(String.self, forKey: .reps) { reps = value }
+        else if let value = try? values.decode(Int.self, forKey: .reps) { reps = String(value) }
+        else if let value = try? values.decode(Double.self, forKey: .reps) { reps = String(value) }
         else { reps = "" }
         status = try values.decode(REPSetStatus.self, forKey: .status)
         warmup = try values.decodeIfPresent(Bool.self, forKey: .warmup) ?? false
