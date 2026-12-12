@@ -139,7 +139,8 @@ struct REPWorkoutView: View {
             .padding(.vertical, 8)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color(uiColor: .systemGroupedBackground).onTapGesture { focusedField = nil })
+        .background(Color(uiColor: .systemGroupedBackground))
+        .background(REPOutsideInputTap { focusedField = nil })
 
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let timer = workout.timer { restTimer(timer).padding(.horizontal, 12).padding(.vertical, 6).background(.regularMaterial) }
@@ -249,7 +250,7 @@ struct REPWorkoutView: View {
             }.font(.caption.weight(.semibold)).buttonStyle(.plain).foregroundStyle(REPBrand.red)
         }
         .padding(12)
-        .background { RoundedRectangle(cornerRadius: 17).fill(.background).onTapGesture { focusedField = nil } }
+        .background(.background, in: RoundedRectangle(cornerRadius: 17))
         .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(.quaternary, lineWidth: 1))
     }
 

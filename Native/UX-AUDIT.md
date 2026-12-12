@@ -54,7 +54,7 @@ Physical-device checks still required: notification delivery/sound with the phon
 
 ### Additional issues found by UI testing
 
-The simulator tests uncovered a focus conflict that unit tests could not: an ancestor simultaneous tap gesture dismissed the keyboard during native double-tap selection. Dismissal now belongs to non-input backgrounds and the workout heading, leaving text fields' selection gestures alone. UI scenarios explicitly verify Done, non-input taps and interactive drag dismissal.
+The simulator tests uncovered a focus conflict that unit tests could not: an ancestor simultaneous tap gesture dismissed the keyboard during native double-tap selection. An additional UI run showed that a full-card background recognizer could also intercept rep buttons. Dismissal now uses a non-cancelling native observer that rejects text-input/control touches and allows simultaneous gestures, plus the explicit workout-heading action. It is a small UIKit gesture bridge; focus state and scrolling remain in SwiftUI. UI scenarios explicitly verify Done, non-input taps and interactive drag dismissal.
 
 A progression-switch tap also failed its UI acceptance check. Progression/deload rows now expose a bounded native switch separately from the label, with an explicit label action. UI tests exercise off/on changes and increment persistence after closing and reopening the sheet.
 

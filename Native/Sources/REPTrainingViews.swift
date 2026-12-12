@@ -229,7 +229,7 @@ struct REPExerciseToolsView: View {
             .navigationTitle(exercise?.name ?? "Exercise").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { store.flushPendingSave(); dismiss() }.accessibilityIdentifier("tools.done") }
-                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = false } }
+                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = false }.accessibilityIdentifier("keyboard.done") }
             }
             .sheet(isPresented: $showRecords) { REPInsightsView(store: store, initialExerciseID: exerciseID) }
         }

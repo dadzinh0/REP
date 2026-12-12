@@ -96,8 +96,8 @@ final class REPWorkoutUITests: XCTestCase {
         XCTAssertFalse(app.keyboards.firstMatch.exists)
         app.textFields["set.weight.bench.0"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.exists)
-        app.swipeUp()
-        if app.keyboards.firstMatch.exists { app.swipeUp() }
+        app.scrollViews.firstMatch.swipeUp()
+        if app.keyboards.firstMatch.exists { app.scrollViews.firstMatch.swipeUp() }
         XCTAssertFalse(app.keyboards.firstMatch.exists)
         app.swipeDown()
         // Background and restart prove that both logging and pending text survive lifecycle transitions.
