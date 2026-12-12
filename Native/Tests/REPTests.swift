@@ -1,7 +1,44 @@
 import XCTest
+import SwiftUI
 @testable import REP
 
 final class REPTests: XCTestCase {
+    func testCountdownScheduleStopsAndHonorsLowPower() {
+        let start = Date(timeIntervalSince1970: 1000)
+        let end = start.addingTimeInterval(5)
+        XCTAssertEqual(REPRestSchedule(end: end, running: false, lowPower: false).entries(from: start, mode: .normal), [start])
+        XCTAssertEqual(REPRestSchedule(end: start, running: true, lowPower: false).entries(from: start, mode: .normal), [start])
+        let normal = REPRestSchedule(end: end, running: true, lowPower: false).entries(from: start, mode: .normal)
+        let low = REPRestSchedule(end: end, running: true, lowPower: true).entries(from: start, mode: .normal)
+        XCTAssertEqual(normal.last, end)
+        XCTAssertEqual(low.last, end)
+        XCTAssertLessThan(low.count, normal.count)
+        XCTAssertTrue(normal.allSatisfy { $0 <= end })
+    }
+
+    @MainActor
+    func testTextWritesDebounceAndCriticalActionsFlush() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = folder.appendingPathComponent("data.json")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = REPStore(storageURL: url)
+        store.addProgram(name: "Test", days: [REPDay(name: "A", exercises: [REPExercise(name: "Squat", rest: 0)])])
+        store.startWorkout(day: try XCTUnwrap(store.activeProgram?.days.first))
+        let before = try Data(contentsOf: url)
+        store.updateSet(exerciseIndex: 0, setIndex: 0, weight: "50", reps: "5")
+        XCTAssertEqual(try Data(contentsOf: url), before)
+        store.toggleSet(exerciseIndex: 0, setIndex: 0)
+        var saved = try REPBackupCodec.decode(Data(contentsOf: url))
+        XCTAssertEqual(saved.activeWorkout?.exercises[0].sets[0].reps, "5")
+        XCTAssertEqual(saved.activeWorkout?.exercises[0].sets[0].status, .completed)
+        store.updateSet(exerciseIndex: 0, setIndex: 0, weight: "55")
+        store.flushPendingSave()
+        saved = try REPBackupCodec.decode(Data(contentsOf: url))
+        XCTAssertEqual(saved.activeWorkout?.exercises[0].sets[0].weight, "55")
+        store.finishWorkout()
+        XCTAssertEqual(REPStore(storageURL: url).history.count, 1)
+    }
+
     func testCompletionRequiresEnteredReps() {
         XCTAssertFalse(REPSet(reps: "").canComplete)
         XCTAssertFalse(REPSet(reps: "  ").canComplete)

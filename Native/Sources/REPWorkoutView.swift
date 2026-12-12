@@ -14,6 +14,7 @@ struct REPWorkoutView: View {
                 workoutPicker
             }
         }
+        .onChange(of: focusedField) { _, _ in store.flushPendingSave() }
         .navigationTitle("Workout")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -222,7 +223,17 @@ struct REPWorkoutView: View {
     }
 
     private func restTimer(_ timer: REPRestTimer) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        REPRestTimerView(store: store, timer: timer)
+    }
+}
+
+private struct REPRestTimerView: View {
+    @ObservedObject var store: REPStore
+    let timer: REPRestTimer
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    var body: some View {
+        TimelineView(REPRestSchedule(end: Date(timeIntervalSince1970: timer.endAt / 1000), running: scenePhase == .active && !timer.paused, lowPower: lowPower)) { context in
             let timerMs = timer.paused ? timer.remainingMs : timer.endAt - context.date.timeIntervalSince1970 * 1000
             let remaining = max(0, Int(ceil(timerMs / 1000)))
             VStack(spacing: 5) {
@@ -249,9 +260,26 @@ struct REPWorkoutView: View {
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(REPBrand.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
     }
 }
 
 private extension Collection {
     subscript(safe index: Index) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
+// Finite schedule: no recurring entries after completion, while paused, or inactive.
+struct REPRestSchedule: TimelineSchedule {
+    let end: Date
+    let running: Bool
+    let lowPower: Bool
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> [Date] {
+        guard running, end > startDate else { return [startDate] }
+        let step: TimeInterval = lowPower || mode == .lowFrequency ? 2 : 1
+        let count = Int(ceil(end.timeIntervalSince(startDate) / step))
+        return (0..<count).map { startDate.addingTimeInterval(Double($0) * step) } + [end]
+    }
 }

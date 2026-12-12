@@ -10,11 +10,13 @@ final class REPStore: ObservableObject {
     private let fileURL: URL
     private let notifications = UNUserNotificationCenter.current()
     private var storageLocked = false
+    private var pendingSave: Task<Void, Never>?
+    private var needsSave = false
 
-    init() {
+    init(storageURL: URL? = nil) {
         let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("REP", isDirectory: true)
-        fileURL = directory.appendingPathComponent("rep.data.v1.json")
+        fileURL = storageURL ?? directory.appendingPathComponent("rep.data.v1.json")
         if FileManager.default.fileExists(atPath: fileURL.path) {
             if let data = try? Data(contentsOf: fileURL), let saved = try? REPBackupCodec.decode(data) {
                 backup = saved
@@ -38,12 +40,19 @@ final class REPStore: ObservableObject {
 
     private static var nowMilliseconds: Double { Date().timeIntervalSince1970 * 1000 }
 
-    func update(_ change: (inout REPBackup) -> Void) {
+    func update(debounced: Bool = false, _ change: (inout REPBackup) -> Void) {
         guard !storageLocked else { return }
         var copy = backup
         change(&copy)
         backup = copy
-        persist()
+        needsSave = true
+        if debounced {
+            pendingSave?.cancel()
+            pendingSave = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+                self?.flushPendingSave()
+            }
+        } else { flushPendingSave() }
     }
 
     func addProgram(name: String, days: [REPDay] = []) {
@@ -127,7 +136,7 @@ final class REPStore: ObservableObject {
     }
 
     func updateSet(exerciseIndex: Int, setIndex: Int, weight: String? = nil, reps: String? = nil) {
-        update { data in
+        update(debounced: true) { data in
             guard data.activeWorkout?.exercises.indices.contains(exerciseIndex) == true,
                   data.activeWorkout?.exercises[exerciseIndex].sets.indices.contains(setIndex) == true else { return }
             if let weight { data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].weight = weight }
@@ -251,7 +260,8 @@ final class REPStore: ObservableObject {
         do {
             self.backup = try backup.validated()
             storageLocked = false
-            persist()
+            needsSave = true
+            flushPendingSave()
             if let timer = self.backup.activeWorkout?.timer { scheduleNotification(for: timer) }
             else { cancelNotification() }
         } catch { errorMessage = error.localizedDescription }
@@ -259,7 +269,15 @@ final class REPStore: ObservableObject {
 
     func backupData() throws -> Data {
         guard !storageLocked else { throw REPStorageError.unreadable }
+        flushPendingSave()
         return try REPBackupCodec.encode(backup)
+    }
+
+    func flushPendingSave() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        guard needsSave else { return }
+        persist()
     }
 
     private func persist() {
@@ -267,6 +285,7 @@ final class REPStore: ObservableObject {
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try REPBackupCodec.encode(backup).write(to: fileURL, options: .atomic)
+            needsSave = false
             errorMessage = nil
         } catch {
             errorMessage = "REP couldn’t save this change. Check iPhone storage and export a backup."

@@ -10,6 +10,7 @@ enum REPBrand {
 
 @main
 struct REPApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var store = REPStore()
 
     private var colorScheme: ColorScheme? {
@@ -29,6 +30,9 @@ struct REPApp: App {
                     .tabItem { Label("Program", systemImage: "list.clipboard") }
                 NavigationStack { REPHistoryView(store: store) }
                     .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { store.flushPendingSave() }
             }
             .tint(REPBrand.red)
             .preferredColorScheme(colorScheme)
