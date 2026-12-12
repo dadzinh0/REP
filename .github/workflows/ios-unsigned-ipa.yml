@@ -21,12 +21,18 @@ jobs:
       - name: Generate Xcode project
         working-directory: Native
         run: xcodegen generate
-      - name: Test backup compatibility and text import
+      - name: Test native workflows on iPhone 11 simulator
         working-directory: Native
-        run: >-
-          xcodebuild test -project REP.xcodeproj -scheme REP -configuration Debug
-          -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5'
-          -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+        shell: bash
+        run: |
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          DEVICE_ID=$(xcrun simctl create "REP iPhone 11" com.apple.CoreSimulator.SimDeviceType.iPhone-11 com.apple.CoreSimulator.SimRuntime.iOS-18-5)
+          xcrun simctl boot "$DEVICE_ID"
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          xcodebuild test -project REP.xcodeproj -scheme REP -configuration Debug \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -parallel-testing-enabled NO -resultBundlePath build/TestResults.xcresult \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO
       - name: Build unsigned ARM64 device app
         working-directory: Native
         run: >-
@@ -57,3 +63,19 @@ jobs:
           name: REP-unsigned-arm64-ipa
           path: REP-unsigned-arm64.ipa
           retention-days: 1
+      - name: Export simulator screenshots
+        if: always()
+        shell: bash
+        run: |
+          if [ -d Native/build/TestResults.xcresult ]; then
+            xcrun xcresulttool export attachments --path Native/build/TestResults.xcresult --output-path Native/build/TestAttachments || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: REP-iPhone11-test-evidence
+          path: |
+            Native/build/TestResults.xcresult
+            Native/build/TestAttachments
+          retention-days: 1
+          if-no-files-found: ignore

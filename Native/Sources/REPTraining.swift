@@ -76,8 +76,8 @@ enum REPTraining {
     static func failed(_ exercise: REPWorkoutExercise, planned: Int, target: String) -> Bool {
         let sets = working(exercise)
         guard !exercise.skipped, !sets.isEmpty, let range = repRange(target),
-              sets.contains(where: { $0.status == .completed || $0.status == .failed }) else { return false }
-        return sets.count < planned || sets.contains { $0.status != .completed || (Int($0.reps) ?? 0) < range.lowerBound }
+              sets.contains(where: { $0.isLogged }) else { return false }
+        return sets.count < planned || sets.contains { $0.status == .failed || !$0.isLogged || (Int($0.reps) ?? 0) < range.lowerBound }
     }
     static func warmups(weight: Double, unit: String, options: REPTrainingOptions) -> [REPSet] {
         guard weight.isFinite, weight > 0, options.isValid else { return [] }
@@ -87,7 +87,7 @@ enum REPTraining {
             let load = floor(weight * percent / 100 / step) * step
             guard load > 0, load < weight else { return nil }
             return REPSet(id: "warmup-\(index)", weight: number(load), reps: String(reps), warmup: true)
-        }
+        }.sorted { (Double($0.weight) ?? 0) < (Double($1.weight) ?? 0) }
     }
     struct PlateResult {
         var perSide: [Double]
@@ -131,7 +131,7 @@ struct REPVolume {
     var load = 0.0
     var loadedSets = 0
     mutating func add(_ set: REPSet, unit: String, displayUnit: String, weighted: Bool) {
-        guard !set.warmup, set.status == .completed, let repetitions = Int(set.reps), repetitions > 0 else { return }
+        guard !set.warmup, set.isLogged, let repetitions = Int(set.reps), repetitions >= 0 else { return }
         sets += 1; reps += repetitions
         if weighted, let weight = Double(set.weight), weight.isFinite, weight >= 0 {
             load += REPTraining.convert(weight, from: unit, to: displayUnit) * Double(repetitions)
@@ -148,7 +148,7 @@ struct REPRecords {
     init(performances: [REPPerformance], displayUnit: String) {
         for performance in performances where !performance.exercise.skipped {
             let weighted = (performance.exercise.loadType ?? "weighted") == "weighted"
-            for set in performance.exercise.sets where !set.warmup && set.status == .completed {
+            for set in performance.exercise.sets where !set.warmup && set.isLogged {
                 guard let reps = Int(set.reps), reps > 0 else { continue }
                 maximumReps = max(maximumReps ?? 0, reps)
                 guard weighted, let raw = Double(set.weight), raw.isFinite, raw > 0 else { continue }

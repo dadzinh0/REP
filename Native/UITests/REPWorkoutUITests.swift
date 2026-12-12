@@ -1,0 +1,176 @@
+import XCTest
+
+final class REPWorkoutUITests: XCTestCase {
+    private var app: XCUIApplication!
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+    private func launch(_ scenario: String = "ready", keep: Bool = false) {
+        app = XCUIApplication()
+        app.launchArguments = ["-rep-ui-testing"]
+        app.launchEnvironment["REP_UI_SCENARIO"] = scenario
+        if keep { app.launchEnvironment["REP_UI_KEEP"] = "1" }
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Workout"].waitForExistence(timeout: 15))
+        addUIInterruptionMonitor(withDescription: "Notification permission") { alert in
+            if alert.buttons["Allow"].exists { alert.buttons["Allow"].tap(); return true }
+            return false
+        }
+    }
+    private func allowNotifications() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.alerts.buttons["Allow"]
+        if allow.waitForExistence(timeout: 2) { allow.tap() }
+    }
+    private func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<6 {
+            if element.exists && element.isHittable { return }
+            app.swipeUp()
+        }
+        XCTAssertTrue(element.exists && element.isHittable, "Missing or unreachable control: \(element)", file: file, line: line)
+    }
+    private func screenshot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
+    }
+    private func start() {
+        app.buttons["workout.start.upper"].tap()
+        XCTAssertTrue(app.buttons["set.log.bench.0"].waitForExistence(timeout: 5))
+    }
+    private func finish() {
+        let finish = app.buttons["workout.finish"]
+        if !finish.isHittable { app.swipeDown() }
+        finish.tap()
+        app.buttons["workout.confirmFinish"].tap()
+        XCTAssertTrue(app.buttons["workout.start.upper"].waitForExistence(timeout: 5))
+    }
+    private func replace(_ field: XCUIElement, with text: String) {
+        reveal(field); field.tap()
+        let old = field.value as? String ?? ""
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + text)
+    }
+    private func logged(_ index: Int, _ reps: Int) {
+        let button = app.buttons["set.log.bench.\(index)"]
+        XCTAssertEqual(button.value as? String, "Logged \(reps)")
+    }
+
+    func testOneTapLoggingKeyboardTimerAndRelaunch() {
+        launch(); start()
+        XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "50")
+        XCTAssertEqual(app.textFields["set.reps.bench.0"].value as? String, "10")
+        app.buttons["set.log.bench.0"].tap(); allowNotifications()
+        logged(0, 10)
+        XCTAssertEqual(app.keyboards.count, 0)
+        XCTAssertTrue(app.buttons["timer.pause"].exists)
+        let deadlineBefore = app.staticTexts["timer.countdown"].label
+        app.buttons["set.log.bench.0"].tap()
+        logged(0, 9)
+        XCTAssertNotEqual(app.buttons["set.log.bench.0"].value as? String, "Not logged")
+        app.buttons["set.plus.bench.0"].tap(); logged(0, 10)
+        XCTAssertEqual(app.keyboards.count, 0)
+        app.buttons["timer.pause"].tap()
+        XCTAssertEqual(app.staticTexts["timer.state"].label, "Paused")
+        let paused = app.staticTexts["timer.countdown"].label
+        app.buttons["timer.plus"].tap()
+        XCTAssertNotEqual(app.staticTexts["timer.countdown"].label, paused)
+        app.buttons["timer.minus"].tap()
+        XCTAssertEqual(app.staticTexts["timer.countdown"].label, paused)
+        screenshot("01-iphone11-logging-and-paused-timer")
+        replace(app.textFields["set.weight.bench.1"], with: "55")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        screenshot("02-iphone11-keyboard-and-sticky-timer")
+        app.buttons["keyboard.done"].tap()
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssertEqual(app.textFields["set.weight.bench.1"].value as? String, "55")
+        // Background and restart prove that both logging and pending text survive lifecycle transitions.
+        XCUIDevice.shared.press(.home)
+        app.terminate(); launch(keep: true)
+        logged(0, 10)
+        XCTAssertEqual(app.textFields["set.weight.bench.1"].value as? String, "55")
+        XCTAssertEqual(app.staticTexts["timer.state"].label, "Paused")
+        XCTAssertEqual(app.staticTexts["timer.countdown"].label, paused)
+        XCTAssertFalse(deadlineBefore.isEmpty)
+        app.buttons["timer.pause"].tap()
+        XCTAssertEqual(app.staticTexts["timer.state"].label, "Rest")
+        // Exhaust the remaining timer through its public controls, not by injecting state.
+        for _ in 0..<4 { if app.buttons["timer.minus"].isEnabled { app.buttons["timer.minus"].tap() } }
+        XCTAssertEqual(app.staticTexts["timer.state"].label, "Rest complete")
+        XCTAssertFalse(app.buttons["timer.pause"].exists)
+    }
+
+    func testCalculatorsAndProgressionAreReachable() {
+        launch("progression"); start()
+        XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "52.5")
+        XCTAssertEqual(app.textFields["set.reps.bench.0"].value as? String, "8")
+        let plates = app.buttons["exercise.plates.bench"]; reveal(plates); plates.tap()
+        XCTAssertTrue(app.staticTexts["tools.plateResult"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["tools.plateResult"].label.contains("10"))
+        screenshot("03-iphone11-plate-calculator")
+        app.buttons["tools.done"].tap()
+        let warmup = app.buttons["exercise.warmup.bench"]; reveal(warmup); warmup.tap()
+        let addWarmups = app.buttons["tools.addWarmups"]; reveal(addWarmups)
+        XCTAssertTrue(addWarmups.isEnabled)
+        screenshot("04-iphone11-warmup-preview")
+        addWarmups.tap()
+        XCTAssertTrue(app.staticTexts["W"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["workout.progress"].label, "0 of 3 sets")
+        let progress = app.buttons["exercise.progress.bench"]; reveal(progress); progress.tap()
+        XCTAssertTrue(app.switches["progress.enabled"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.switches["progress.enabled"].value as? String, "1")
+        XCTAssertTrue(app.staticTexts["progress.reason"].label.contains("12"))
+        screenshot("05-iphone11-progression-settings")
+        app.buttons["tools.done"].tap()
+    }
+
+    func testDeloadRequiresConfirmation() {
+        launch("deload"); start()
+        XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "50")
+        let deload = app.buttons["exercise.deload.bench"]
+        XCTAssertTrue(deload.exists); deload.tap()
+        app.buttons["Keep current weight"].tap()
+        XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "50")
+        deload.tap(); app.buttons["Use 45 kg"].tap()
+        XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "45")
+        XCTAssertFalse(app.buttons["exercise.deload.bench"].exists)
+    }
+
+    func testRealWorkoutHistoryEditResumeAndRecords() {
+        launch(); start()
+        for index in 0..<3 {
+            let set = app.buttons["set.log.bench.\(index)"]; reveal(set); set.tap()
+            if index == 0 { allowNotifications() }
+        }
+        finish()
+        app.tabBars.buttons["History"].tap()
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "history.workout."))
+        XCTAssertEqual(rows.count, 2)
+        let newest = rows.element(boundBy: 0); newest.tap()
+        app.buttons["history.edit"].tap()
+        app.buttons["history.minus.0.0"].tap()
+        XCTAssertEqual(app.textFields["history.reps.0.0"].value as? String, "9")
+        XCTAssertEqual(app.keyboards.count, 0)
+        replace(app.textFields["history.weight.0.0"], with: "70")
+        app.buttons["keyboard.done"].tap()
+        screenshot("06-iphone11-history-editing")
+        app.buttons["history.save"].tap()
+        XCTAssertTrue(app.buttons["history.insights"].waitForExistence(timeout: 5))
+        app.buttons["history.insights"].tap()
+        XCTAssertTrue(app.otherElements["records.weight"].waitForExistence(timeout: 3) || app.staticTexts["70 kg"].exists)
+        XCTAssertTrue(app.staticTexts["70 kg"].exists)
+        let range = app.segmentedControls["insights.range"]; reveal(range)
+        range.buttons["All"].tap()
+        screenshot("07-iphone11-records-and-weight-graph")
+        app.swipeUp(); screenshot("08-iphone11-weekly-volume")
+        app.buttons["insights.done"].tap()
+        rows.element(boundBy: 0).tap()
+        app.buttons["history.resume"].tap(); app.buttons["history.confirmResume"].tap()
+        XCTAssertTrue(app.buttons["workout.finish"].waitForExistence(timeout: 5))
+        logged(0, 9)
+        app.buttons["set.plus.bench.0"].tap(); logged(0, 10)
+        finish()
+        app.tabBars.buttons["History"].tap()
+        XCTAssertEqual(rows.count, 2, "Finishing a resumed session must replace its original entry")
+        rows.element(boundBy: 0).tap()
+        XCTAssertTrue(app.staticTexts["70 kg × 10"].exists)
+    }
+}

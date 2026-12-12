@@ -12,7 +12,8 @@ struct REPSet: Codable, Identifiable {
     var warmup = false
     var rir: String?
 
-    var canComplete: Bool { Int(reps).map { $0 > 0 && $0 <= 1000 } ?? false }
+    var canComplete: Bool { Int(reps).map { $0 >= 0 && $0 <= 1000 } ?? false }
+    var isLogged: Bool { status == .completed || status == .failed }
 
     enum CodingKeys: String, CodingKey { case id, weight, reps, status, warmup, rir }
 
@@ -121,6 +122,7 @@ struct REPPreferences: Codable {
 }
 
 struct REPRestTimer: Codable {
+    var sourceSetID: String? = nil
     var exerciseName: String
     var setNumber: Int
     var duration: Int
@@ -129,7 +131,7 @@ struct REPRestTimer: Codable {
     var remainingMs = 0.0
     var notified = false
 
-    enum CodingKeys: String, CodingKey { case exerciseName, setNumber, duration, endAt, paused, remainingMs, notified }
+    enum CodingKeys: String, CodingKey { case sourceSetID, exerciseName, setNumber, duration, endAt, paused, remainingMs, notified }
 
     init(exerciseName: String, setNumber: Int, duration: Int, endAt: Double, paused: Bool = false, remainingMs: Double = 0, notified: Bool = false) {
         self.exerciseName = exerciseName; self.setNumber = setNumber; self.duration = duration
@@ -138,6 +140,7 @@ struct REPRestTimer: Codable {
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        sourceSetID = try values.decodeIfPresent(String.self, forKey: .sourceSetID)
         exerciseName = try values.decodeIfPresent(String.self, forKey: .exerciseName) ?? "Rest"
         setNumber = try values.decodeIfPresent(Int.self, forKey: .setNumber) ?? 1
         duration = try values.decodeIfPresent(Int.self, forKey: .duration) ?? 0

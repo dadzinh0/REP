@@ -22,7 +22,7 @@ struct REPWorkoutDetailView: View {
                     LabeledContent("Date", value: repDate(workout.startedAt, style: .dateTime.weekday(.wide).month(.wide).day().year()))
                     if let duration = workout.durationMs { LabeledContent("Duration", value: "\(Int(duration / 60_000)) min") }
                     if !editing {
-                        Button("Resume this workout") { confirmResume = true }.disabled(store.activeWorkout != nil)
+                        Button("Resume this workout") { confirmResume = true }.accessibilityIdentifier("history.resume").disabled(store.activeWorkout != nil)
                         if store.activeWorkout != nil { Text("Finish or discard your active workout before resuming a saved session.").font(.footnote).foregroundStyle(.secondary) }
                     }
                 }
@@ -36,7 +36,7 @@ struct REPWorkoutDetailView: View {
                         }
                         if editing && workout.exercises[e].sets.filter({ !$0.warmup }).count < 30 {
                             Button("Add set") {
-                                workout.exercises[e].sets.append(REPSet(reps: "", status: .pending))
+                                workout.exercises[e].sets.append(REPSet(reps: REPTraining.repRange(workout.exercises[e].targetReps).map { String($0.lowerBound) } ?? "", status: .pending))
                             }
                         }
                     } header: { Text(workout.exercises[e].name) }
@@ -47,7 +47,7 @@ struct REPWorkoutDetailView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if editing { Button("Cancel") { workout = original; editing = false; field = nil } }
-                    else { Button("Edit") { editing = true }.disabled(!canEdit) }
+                    else { Button("Edit") { editing = true }.accessibilityIdentifier("history.edit").disabled(!canEdit) }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(editing ? "Save" : "Done") {
@@ -55,18 +55,21 @@ struct REPWorkoutDetailView: View {
                             for e in workout.exercises.indices { workout.exercises[e].targetSets = workout.exercises[e].sets.filter { !$0.warmup }.count }
                             if store.saveCompletedWorkout(workout) { dismiss() }
                         } else { dismiss() }
-                    }.disabled(editing && !validEdits)
+                    }.disabled(editing && !validEdits).accessibilityIdentifier(editing ? "history.save" : "history.done")
                 }
-                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { field = nil } }
+                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { field = nil }.accessibilityIdentifier("keyboard.done") }
             }
             .interactiveDismissDisabled(editing)
             .confirmationDialog("Resume this session?", isPresented: $confirmResume, titleVisibility: .visible) {
-                Button("Resume workout") { if store.resumeWorkout(workout.id) { dismiss() } }
+                Button("Resume workout") { if store.resumeWorkout(workout.id) { dismiss() } }.accessibilityIdentifier("history.confirmResume")
             } message: { Text("Existing sets are kept. Finish replaces this history entry; discarding the resumed session keeps the saved original. Continue in Workout.") }
         }
     }
+    private func adjustReps(_ e: Int, _ s: Int, _ delta: Int) {
+        workout.exercises[e].sets[s].reps = String(max(0, min(1000, (Int(workout.exercises[e].sets[s].reps) ?? 0) + delta)))
+    }
     private var validEdits: Bool {
-        workout.exercises.allSatisfy { exercise in exercise.sets.allSatisfy { set in
+        workout.exercises.allSatisfy { exercise in exercise.sets.filter { !$0.warmup }.count <= 30 && exercise.sets.allSatisfy { set in
             (set.weight.isEmpty || Double(set.weight).map { $0.isFinite && $0 >= 0 } == true) &&
             (set.reps.isEmpty || Int(set.reps).map { (0...1000).contains($0) } == true) &&
             (set.status != .completed || set.canComplete)
@@ -78,12 +81,14 @@ struct REPWorkoutDetailView: View {
             VStack(spacing: 8) {
                 HStack {
                     Text(set.warmup ? "W" : "\(s + 1)").foregroundStyle(.secondary).frame(width: 26)
-                    TextField("Weight", text: $workout.exercises[e].sets[s].weight).keyboardType(.decimalPad)
+                    TextField("Weight", text: $workout.exercises[e].sets[s].weight).keyboardType(.decimalPad).accessibilityIdentifier("history.weight.\(e).\(s)")
                         .focused($field, equals: "w-\(e)-\(s)")
                     Text(unit).font(.caption).foregroundStyle(.secondary)
                     Text("×")
-                    TextField("Reps", text: $workout.exercises[e].sets[s].reps).keyboardType(.numberPad)
-                        .focused($field, equals: "r-\(e)-\(s)").frame(width: 55)
+                    Button { adjustReps(e, s, -1) } label: { Image(systemName: "minus").frame(width: 32, height: 44) }.buttonStyle(.borderless).accessibilityLabel("Decrease recorded reps").accessibilityIdentifier("history.minus.\(e).\(s)")
+                    TextField("Reps", text: $workout.exercises[e].sets[s].reps).keyboardType(.numberPad).accessibilityIdentifier("history.reps.\(e).\(s)")
+                        .focused($field, equals: "r-\(e)-\(s)").frame(width: 36)
+                    Button { adjustReps(e, s, 1) } label: { Image(systemName: "plus").frame(width: 32, height: 44) }.buttonStyle(.borderless).accessibilityLabel("Increase recorded reps").accessibilityIdentifier("history.plus.\(e).\(s)")
                 }.monospacedDigit()
                 HStack {
                     Toggle("Warm-up", isOn: $workout.exercises[e].sets[s].warmup).font(.caption)
@@ -100,7 +105,7 @@ struct REPWorkoutDetailView: View {
                 Text(set.warmup ? "Warm-up" : "Set \(workout.exercises[e].sets.prefix(s + 1).filter { !$0.warmup }.count)").foregroundStyle(.secondary)
                 Spacer()
                 Text("\(set.weight.isEmpty ? "—" : set.weight) \(unit) × \(set.reps.isEmpty ? "—" : set.reps)").monospacedDigit()
-                if set.status == .completed { Image(systemName: "checkmark.circle.fill").foregroundStyle(REPBrand.red) }
+                if set.isLogged { Image(systemName: "checkmark.circle.fill").foregroundStyle(REPBrand.red) }
             }
         }
     }

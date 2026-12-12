@@ -3,7 +3,7 @@ import SwiftUI
 struct REPWorkoutView: View {
     @ObservedObject var store: REPStore
     @FocusState private var focusedField: String?
-    @State private var toolExercise: REPWorkoutExercise?
+    @State private var toolExercise: REPToolContext?
     @State private var deloadExercise: REPWorkoutExercise?
     @State private var deloadWeight = 0.0
     @State private var confirmFinish = false
@@ -17,7 +17,7 @@ struct REPWorkoutView: View {
                 workoutPicker
             }
         }
-        .sheet(item: $toolExercise) { REPExerciseToolsView(store: store, exercise: $0) }
+        .sheet(item: $toolExercise) { REPExerciseToolsView(store: store, exercise: $0.exercise, initialTool: $0.tool) }
         .confirmationDialog("Apply deload?", isPresented: Binding(get: { deloadExercise != nil }, set: { if !$0 { deloadExercise = nil } }), titleVisibility: .visible) {
             Button("Use " + REPTraining.number(deloadWeight) + " " + store.unit) {
                 if let exercise = deloadExercise { store.setWorkingWeight(exerciseID: exercise.exerciseId, weight: deloadWeight) }
@@ -29,7 +29,7 @@ struct REPWorkoutView: View {
         .navigationTitle("Workout")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { focusedField = nil } }
+            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { focusedField = nil }.accessibilityIdentifier("keyboard.done") }
             ToolbarItem(placement: .topBarTrailing) { REPThemeMenu(store: store) }
             if store.activeWorkout != nil {
                 ToolbarItem(placement: .topBarLeading) {
@@ -41,7 +41,7 @@ struct REPWorkoutView: View {
             }
         }
         .confirmationDialog("Finish this workout?", isPresented: $confirmFinish, titleVisibility: .visible) {
-            Button("Finish and save") { store.finishWorkout() }
+            Button("Finish and save") { store.finishWorkout() }.accessibilityIdentifier("workout.confirmFinish")
             Button("Keep working", role: .cancel) { }
         }
         .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard, titleVisibility: .visible) {
@@ -84,6 +84,7 @@ struct REPWorkoutView: View {
                                 .background(.background, in: RoundedRectangle(cornerRadius: 18))
                                 .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.quaternary, lineWidth: 1))
                             }
+                            .accessibilityIdentifier("workout.start." + day.id)
                             .buttonStyle(.plain)
                             .disabled(day.exercises.isEmpty)
                             .opacity(day.exercises.isEmpty ? 0.55 : 1)
@@ -112,14 +113,14 @@ struct REPWorkoutView: View {
 
 
 
-                let completed = workout.exercises.reduce(0) { $0 + $1.sets.filter { $0.status == .completed && !$0.warmup }.count }
+                let completed = workout.exercises.reduce(0) { $0 + $1.sets.filter { $0.isLogged && !$0.warmup }.count }
                 let planned = workout.exercises.reduce(0) { $0 + $1.sets.filter { !$0.warmup }.count }
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("\(completed) of \(planned) sets").font(.headline)
+                        Text("\(completed) of \(planned) sets").font(.headline).accessibilityIdentifier("workout.progress")
                     }
                     Spacer()
-                    Button("Finish") { confirmFinish = true }
+                    Button("Finish") { confirmFinish = true }.accessibilityIdentifier("workout.finish")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(REPBrand.red)
                 }
                 .padding(12)
@@ -155,7 +156,7 @@ struct REPWorkoutView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button { focusedField = nil; toolExercise = exercise } label: {
+                Button { focusedField = nil; toolExercise = REPToolContext(exercise: exercise, tool: "weight") } label: {
                     Image(systemName: "ellipsis.circle").frame(minWidth: 32, minHeight: 32)
                 }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Tools for " + exercise.name)
             }
@@ -168,7 +169,10 @@ struct REPWorkoutView: View {
             if let reduced = store.deloadWeight(for: exercise) {
                 Button("Deload suggested · " + REPTraining.number(reduced) + " " + store.unit) {
                     deloadWeight = reduced; deloadExercise = exercise
-                }.font(.caption.weight(.semibold)).foregroundStyle(REPBrand.red)
+                }.font(.caption.weight(.semibold)).foregroundStyle(REPBrand.red).accessibilityIdentifier("exercise.deload." + exercise.exerciseId)
+            }
+            if store.backup.preferences.training.progression {
+                Text(store.progressionSummary(for: exercise)).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("exercise.progression." + exercise.exerciseId)
             }
             HStack(spacing: 7) {
                 Text("SET").frame(width: 28)
@@ -186,6 +190,7 @@ struct REPWorkoutView: View {
                         .foregroundStyle(set.status == .completed ? REPBrand.red : .secondary)
                         .frame(width: 28)
                     TextField("—", text: setBinding(exerciseIndex: index, setIndex: setIndex, field: .weight))
+                        .accessibilityIdentifier("set.weight." + exercise.exerciseId + ".\(setIndex)")
                         .keyboardType(.decimalPad)
                         .focused($focusedField, equals: "weight-\(index)-\(setIndex)")
                         .multilineTextAlignment(.center)
@@ -195,8 +200,9 @@ struct REPWorkoutView: View {
                     HStack(spacing: 0) {
                         Button { store.adjustReps(exerciseIndex: index, setIndex: setIndex, by: -1) } label: {
                             Image(systemName: "minus").font(.caption.bold()).frame(width: 32, height: 44)
-                        }.buttonStyle(.plain).accessibilityLabel("Decrease reps for set \(setIndex + 1)")
+                        }.buttonStyle(.plain).accessibilityLabel("Decrease reps for set \(setIndex + 1)").accessibilityIdentifier("set.minus." + exercise.exerciseId + ".\(setIndex)")
                     TextField("\(exercise.targetReps)", text: setBinding(exerciseIndex: index, setIndex: setIndex, field: .reps))
+                        .accessibilityIdentifier("set.reps." + exercise.exerciseId + ".\(setIndex)")
                         .keyboardType(.numberPad)
                         .focused($focusedField, equals: "reps-\(index)-\(setIndex)")
                         .multilineTextAlignment(.center)
@@ -206,19 +212,22 @@ struct REPWorkoutView: View {
                         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 9))
                         Button { store.adjustReps(exerciseIndex: index, setIndex: setIndex, by: 1) } label: {
                             Image(systemName: "plus").font(.caption.bold()).frame(width: 32, height: 44)
-                        }.buttonStyle(.plain).accessibilityLabel("Increase reps for set \(setIndex + 1)")
+                        }.buttonStyle(.plain).accessibilityLabel("Increase reps for set \(setIndex + 1)").accessibilityIdentifier("set.plus." + exercise.exerciseId + ".\(setIndex)")
                     }.frame(width: 108)
                     Button { store.toggleSet(exerciseIndex: index, setIndex: setIndex) } label: {
-                        Image(systemName: set.status == .completed ? "checkmark" : "circle")
+                        Text(set.isLogged ? set.reps : "○")
                             .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(set.status == .completed ? .white : REPBrand.red)
-                            .frame(width: 42, height: 38)
-                            .background(set.status == .completed ? REPBrand.red : REPBrand.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+                            .foregroundStyle(set.isLogged ? .white : REPBrand.red)
+                            .frame(width: 44, height: 44)
+                            .background(set.isLogged ? REPBrand.red : REPBrand.red.opacity(0.09), in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .disabled(set.status != .completed && !set.canComplete)
-                    .opacity(set.status != .completed && !set.canComplete ? 0.4 : 1)
-                    .accessibilityLabel(set.status == .completed ? "Mark set \(setIndex + 1) incomplete" : "Complete set \(setIndex + 1)")
+                    .disabled(!set.canComplete)
+                    .opacity(!set.canComplete ? 0.4 : 1)
+                    .accessibilityLabel(set.isLogged ? "Set \(setIndex + 1), \(set.reps) reps. Tap to reduce reps." : "Log set \(setIndex + 1), \(set.reps) reps")
+                    .accessibilityValue(set.isLogged ? "Logged " + set.reps : "Not logged")
+                    .accessibilityIdentifier("set.log." + exercise.exerciseId + ".\(setIndex)")
+                    .contextMenu { Button("Clear set") { store.clearSet(exerciseIndex: index, setIndex: setIndex) } }
                 }
             }
 
@@ -230,6 +239,14 @@ struct REPWorkoutView: View {
                 Text("\(exercise.rest)s rest").font(.caption).foregroundStyle(.secondary)
             }
             .foregroundStyle(REPBrand.red)
+            HStack(spacing: 18) {
+                if (exercise.loadType ?? "weighted") == "weighted" {
+                    Button("Warm-up") { toolExercise = REPToolContext(exercise: exercise, tool: "warmup") }.accessibilityIdentifier("exercise.warmup." + exercise.exerciseId)
+                    Button("Plates") { toolExercise = REPToolContext(exercise: exercise, tool: "plates") }.accessibilityIdentifier("exercise.plates." + exercise.exerciseId)
+                }
+                Button("Progress") { toolExercise = REPToolContext(exercise: exercise, tool: "progress") }.accessibilityIdentifier("exercise.progress." + exercise.exerciseId)
+                Spacer(minLength: 0)
+            }.font(.caption.weight(.semibold)).buttonStyle(.plain).foregroundStyle(REPBrand.red)
         }
         .padding(12)
         .background(.background, in: RoundedRectangle(cornerRadius: 17))
@@ -270,17 +287,17 @@ private struct REPRestTimerView: View {
                     Image(systemName: remaining == 0 ? "checkmark.circle.fill" : "timer").foregroundStyle(REPBrand.red)
                     Text(timer.exerciseName).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                     Spacer(minLength: 4)
-                    Text("\(remaining / 60):\(String(format: "%02d", remaining % 60))")
+                    Text("\(remaining / 60):\(String(format: "%02d", remaining % 60))").accessibilityIdentifier("timer.countdown")
                         .font(.title3.bold().monospacedDigit()).foregroundStyle(REPBrand.red)
                 }
                 HStack {
-                    Text(remaining == 0 ? "Rest complete" : timer.paused ? "Paused" : "Rest")
+                    Text(remaining == 0 ? "Rest complete" : timer.paused ? "Paused" : "Rest").accessibilityIdentifier("timer.state")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button("−30") { store.adjustRest(by: -30) }.disabled(remaining == 0)
-                    Button("+30") { store.adjustRest(by: 30) }
+                    Button("−30") { store.adjustRest(by: -30) }.accessibilityIdentifier("timer.minus").disabled(remaining == 0)
+                    Button("+30") { store.adjustRest(by: 30) }.accessibilityIdentifier("timer.plus")
                     if remaining > 0 {
-                        Button(timer.paused ? "Resume" : "Pause") { store.toggleRestPause() }
+                        Button(timer.paused ? "Resume" : "Pause") { store.toggleRestPause() }.accessibilityIdentifier("timer.pause")
                     }
                     Button(remaining == 0 ? "Done" : "Skip") { store.skipRest() }
                 }
@@ -311,4 +328,10 @@ struct REPRestSchedule: TimelineSchedule {
         let count = Int(ceil(end.timeIntervalSince(startDate) / step))
         return (0..<count).map { startDate.addingTimeInterval(Double($0) * step) } + [end]
     }
+}
+
+private struct REPToolContext: Identifiable {
+    let exercise: REPWorkoutExercise
+    let tool: String
+    var id: String { exercise.exerciseId + ":" + tool }
 }

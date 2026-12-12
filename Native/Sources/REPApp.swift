@@ -23,13 +23,13 @@ struct REPApp: App {
 
     var body: some Scene {
         WindowGroup {
-            TabView {
+            TabView(selection: $store.selectedSection) {
                 NavigationStack { REPWorkoutView(store: store) }
-                    .tabItem { Label("Workout", systemImage: "dumbbell") }
+                    .tabItem { Label("Workout", systemImage: "dumbbell") }.tag(REPSection.workout)
                 NavigationStack { REPProgramView(store: store) }
-                    .tabItem { Label("Program", systemImage: "list.clipboard") }
+                    .tabItem { Label("Program", systemImage: "list.clipboard") }.tag(REPSection.program)
                 NavigationStack { REPHistoryView(store: store) }
-                    .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+                    .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }.tag(REPSection.history)
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active { store.flushPendingSave() }

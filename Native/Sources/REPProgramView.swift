@@ -59,6 +59,8 @@ struct REPProgramView: View {
                     .buttonStyle(.bordered)
                     .tint(REPBrand.red)
 
+                    Button { showTrainingOptions = true } label: { Label("Training options", systemImage: "slider.horizontal.3") }
+                        .accessibilityIdentifier("program.training")
                     ForEach(program.days) { day in
                         dayCard(day, program: program)
                     }

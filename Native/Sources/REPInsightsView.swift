@@ -34,7 +34,7 @@ struct REPVolumeReport {
                 let weighted = (exercise.loadType ?? "weighted") == "weighted"
                 let muscle = exercise.muscle.trimmingCharacters(in: .whitespacesAndNewlines)
                 let group = muscle.isEmpty || muscle.lowercased() == "other" ? "Unassigned" : muscle
-                for set in exercise.sets {
+                for set in exercise.sets where !set.warmup && set.isLogged && Int(set.reps).map({ $0 >= 0 }) == true {
                     weeks[week, default: REPVolume()].add(set, unit: sourceUnit, displayUnit: unit, weighted: weighted)
                     var item = exercises[exercise.exerciseId] ?? REPVolumeGroup(id: exercise.exerciseId, name: exercise.name)
                     item.volume.add(set, unit: sourceUnit, displayUnit: unit, weighted: weighted)
@@ -81,7 +81,7 @@ struct REPInsightsView: View {
     }
     private func points(_ performances: [REPPerformance]) -> [REPWeightPoint] {
         performances.filter { $0.date >= since && ($0.exercise.loadType ?? "weighted") == "weighted" }.compactMap { performance in
-            let weights = performance.exercise.sets.filter { !$0.warmup && $0.status == .completed && $0.canComplete }.compactMap { Double($0.weight) }.filter { $0 > 0 && $0.isFinite }
+            let weights = performance.exercise.sets.filter { !$0.warmup && $0.isLogged && (Int($0.reps) ?? 0) > 0 }.compactMap { Double($0.weight) }.filter { $0 > 0 && $0.isFinite }
             guard let maximum = weights.max() else { return nil }
             return REPWeightPoint(id: performance.id, date: performance.date, weight: REPTraining.convert(maximum, from: performance.unit, to: unit))
         }
@@ -102,8 +102,8 @@ struct REPInsightsView: View {
                         }
                     }
                     Section("Personal records · all time") {
-                        if let weight = records.maximumWeight { LabeledContent("Maximum weight", value: REPTraining.number(weight) + " " + unit) }
-                        if let reps = records.maximumReps { LabeledContent("Most repetitions", value: String(reps)) }
+                        if let weight = records.maximumWeight { LabeledContent("Maximum weight", value: REPTraining.number(weight) + " " + unit).accessibilityIdentifier("records.weight") }
+                        if let reps = records.maximumReps { LabeledContent("Most repetitions", value: String(reps)).accessibilityIdentifier("records.reps") }
                         if let estimate = records.estimatedMax { LabeledContent("Estimated 1RM", value: REPTraining.number(estimate) + " " + unit) }
                         Text("Estimates use Epley for sets of 2–12 reps; singles use the logged weight. Warm-ups and assisted/bodyweight loads are excluded from weight records and estimates.")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -115,8 +115,8 @@ struct REPInsightsView: View {
                     }
                     Section {
                         Picker("Range", selection: $days) {
-                            Text("30 days").tag(30); Text("90 days").tag(90); Text("1 year").tag(365); Text("All").tag(0)
-                        }
+                            Text("1M").tag(30); Text("3M").tag(90); Text("1Y").tag(365); Text("All").tag(0)
+                        }.pickerStyle(.segmented).accessibilityIdentifier("insights.range")
                     }
                     Section("Working weight · " + unit) {
                         if graphPoints.isEmpty { Text("No weighted working sets in this range.").foregroundStyle(.secondary) }
@@ -124,7 +124,7 @@ struct REPInsightsView: View {
                             Chart(graphPoints) { point in
                                 LineMark(x: .value("Date", point.date), y: .value(unit, point.weight)).foregroundStyle(REPBrand.red)
                                 PointMark(x: .value("Date", point.date), y: .value(unit, point.weight)).foregroundStyle(REPBrand.red)
-                            }.frame(height: 190).accessibilityLabel("Maximum completed working weight per session in " + unit)
+                            }.frame(height: 190).accessibilityIdentifier("chart.weight").accessibilityLabel("Maximum completed working weight per session in " + unit)
                         }
                     }
                     Section("Weekly working sets · all exercises") {
@@ -150,7 +150,7 @@ struct REPInsightsView: View {
                 }
             }
             .navigationTitle("Records & volume").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("insights.done") } }
         }
     }
     private func volumeText(_ value: REPVolume) -> some View {

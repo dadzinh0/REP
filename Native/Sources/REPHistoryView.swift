@@ -8,6 +8,8 @@ struct REPHistoryView: View {
     var body: some View {
         List {
             Group {
+                Button { showInsights = true } label: { Label("Records & volume", systemImage: "chart.xyaxis.line") }
+                    .accessibilityIdentifier("history.insights")
                 if store.history.isEmpty {
                     REPEmptyState(title: "No workouts yet", detail: "Finished sessions will be saved here.")
                 } else {
@@ -34,6 +36,7 @@ struct REPHistoryView: View {
                             .background(.background, in: RoundedRectangle(cornerRadius: 16))
                             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.quaternary, lineWidth: 1))
                         }
+                        .accessibilityIdentifier("history.workout." + workout.id)
                         .buttonStyle(.plain)
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("Delete", role: .destructive) { store.deleteWorkout(workout.id) } }
                     }
@@ -51,11 +54,11 @@ struct REPHistoryView: View {
             ToolbarItem(placement: .topBarTrailing) { REPThemeMenu(store: store) }
         }
         .sheet(isPresented: $showInsights) { REPInsightsView(store: store) }
-        .sheet(item: $selectedWorkout) { REPWorkoutDetailView(store: store, workout: $0) }
+        .sheet(item: $selectedWorkout, onDismiss: { if store.activeWorkout?.resumedAt != nil { store.selectedSection = .workout } }) { REPWorkoutDetailView(store: store, workout: $0) }
     }
 
     private func summary(_ workout: REPWorkout) -> String {
-        let count = workout.exercises.reduce(0) { sum, exercise in sum + exercise.sets.filter { !$0.warmup && $0.status == .completed }.count }
+        let count = workout.exercises.reduce(0) { sum, exercise in sum + exercise.sets.filter { !$0.warmup && $0.isLogged }.count }
         let duration = Int((workout.durationMs ?? 0) / 60_000)
         return "\(count) sets · \(duration) min"
     }

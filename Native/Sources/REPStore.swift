@@ -5,6 +5,7 @@ import UserNotifications
 @MainActor
 final class REPStore: ObservableObject {
     @Published private(set) var backup: REPBackup
+    @Published var selectedSection: REPSection = .workout
     @Published var errorMessage: String?
 
     private let fileURL: URL
@@ -12,11 +13,16 @@ final class REPStore: ObservableObject {
     private var storageLocked = false
     private var pendingSave: Task<Void, Never>?
     private var needsSave = false
+    private var notificationTask: Task<Void, Never>?
 
     init(storageURL: URL? = nil) {
         let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("REP", isDirectory: true)
-        fileURL = storageURL ?? directory.appendingPathComponent("rep.data.v1.json")
+        var selectedURL = storageURL ?? directory.appendingPathComponent("rep.data.v1.json")
+        #if DEBUG && targetEnvironment(simulator)
+        selectedURL = REPUITestSupport.storageURL(normal: selectedURL)
+        #endif
+        fileURL = selectedURL
         if FileManager.default.fileExists(atPath: fileURL.path) {
             if let data = try? Data(contentsOf: fileURL), let saved = try? REPBackupCodec.decode(data) {
                 backup = saved
@@ -125,16 +131,17 @@ final class REPStore: ObservableObject {
         guard let program = activeProgram else { return }
         guard activeWorkout == nil else { return }
         let exercises = day.exercises.map { exercise in
-            let previous = performances(for: exercise.id).last
+            let previous = performances(for: exercise.id).last(where: { !$0.exercise.skipped && $0.exercise.sets.contains { !$0.warmup && $0.isLogged && Double($0.weight) != nil } })
             let oldSets = previous.map { REPTraining.working($0.exercise) } ?? []
             let increase = backup.preferences.training.progression && (exercise.loadType ?? "weighted") == "weighted" &&
                 previous.map { REPTraining.reachedUpper($0.exercise, planned: exercise.sets, target: exercise.reps) } == true
             let sets = (0..<exercise.sets).map { index -> REPSet in
                 let source = oldSets.indices.contains(index) ? oldSets[index] : oldSets.last
-                let weight = source.flatMap { Double($0.weight) }.map { raw in
+                let usableSource = source.flatMap { Double($0.weight) != nil ? $0 : nil } ?? oldSets.last(where: { $0.isLogged && Double($0.weight) != nil })
+                let weight = usableSource.flatMap { Double($0.weight) }.map { raw in
                     REPTraining.convert(raw, from: previous?.unit ?? unit, to: unit) + (increase ? max(0, exercise.increment) : 0)
                 }
-                return REPSet(weight: weight.map(REPTraining.number) ?? "", reps: REPTraining.repRange(exercise.reps).map { String($0.lowerBound) } ?? "")
+                return REPSet(weight: weight.map(REPTraining.number) ?? "", reps: REPTraining.repRange(exercise.reps).map { String(increase ? $0.lowerBound : max($0.lowerBound, min($0.upperBound, Int(usableSource?.reps ?? "") ?? $0.lowerBound))) } ?? "")
             }
             var item = REPWorkoutExercise(exerciseId: exercise.id, name: exercise.name, muscle: exercise.muscle,
                 targetSets: exercise.sets, targetReps: exercise.reps, rest: exercise.rest, increment: exercise.increment, sets: sets)
@@ -159,25 +166,41 @@ final class REPStore: ObservableObject {
         guard let workout = backup.activeWorkout,
               workout.exercises.indices.contains(exerciseIndex),
               workout.exercises[exerciseIndex].sets.indices.contains(setIndex) else { return }
-        let wasComplete = workout.exercises[exerciseIndex].sets[setIndex].status == .completed
-        guard wasComplete || workout.exercises[exerciseIndex].sets[setIndex].canComplete else { return }
+        let set = workout.exercises[exerciseIndex].sets[setIndex]
+        guard set.canComplete else { return }
+        if set.isLogged {
+            // Correct reps without undoing the set or restarting rest on every tap.
+            if let reps = Int(set.reps), reps > 0 { adjustReps(exerciseIndex: exerciseIndex, setIndex: setIndex, by: -1) }
+            else { clearSet(exerciseIndex: exerciseIndex, setIndex: setIndex) }
+            return
+        }
         update { data in
-            guard data.activeWorkout != nil else { return }
-            data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].status = wasComplete ? .pending : .completed
-            if wasComplete {
-                data.activeWorkout?.timer = nil
-            } else {
-                let exercise = data.activeWorkout!.exercises[exerciseIndex]
-                let setNumber = exercise.sets.prefix(setIndex + 1).filter { !$0.warmup }.count
-                let rest = max(0, exercise.rest)
-                data.activeWorkout?.timer = rest == 0 ? nil : REPRestTimer(
-                    exerciseName: exercise.name, setNumber: setNumber, duration: rest,
-                    endAt: Self.nowMilliseconds + Double(rest) * 1000
-                )
+            data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].status = .completed
+            let exercise = data.activeWorkout!.exercises[exerciseIndex]
+            let rest = max(0, exercise.rest)
+            if rest > 0 {
+                var timer = REPRestTimer(exerciseName: exercise.name,
+                    setNumber: exercise.sets.prefix(setIndex + 1).filter { !$0.warmup }.count,
+                    duration: rest, endAt: Self.nowMilliseconds + Double(rest) * 1000)
+                timer.sourceSetID = set.id
+                data.activeWorkout?.timer = timer
             }
         }
         if let timer = backup.activeWorkout?.timer { scheduleNotification(for: timer) }
-        else { cancelNotification() }
+    }
+
+    func clearSet(exerciseIndex: Int, setIndex: Int) {
+        guard let workout = activeWorkout, workout.exercises.indices.contains(exerciseIndex),
+              workout.exercises[exerciseIndex].sets.indices.contains(setIndex) else { return }
+        let exercise = workout.exercises[exerciseIndex]
+        let set = exercise.sets[setIndex]
+        let clearTimer = activeWorkout?.timer?.sourceSetID == set.id
+        update { data in
+            data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].status = .pending
+            data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].reps = REPTraining.repRange(exercise.targetReps).map { String($0.lowerBound) } ?? ""
+            if clearTimer { data.activeWorkout?.timer = nil }
+        }
+        if clearTimer { cancelNotification() }
     }
 
     func addSet(exerciseIndex: Int) {
@@ -210,7 +233,10 @@ final class REPStore: ObservableObject {
         update { data in
             guard var timer = data.activeWorkout?.timer else { return }
             if timer.paused { timer.remainingMs = max(0, timer.remainingMs + Double(seconds) * 1000) }
-            else { timer.endAt = max(Self.nowMilliseconds, timer.endAt + Double(seconds) * 1000) }
+            else {
+                let now = Self.nowMilliseconds
+                timer.endAt = max(now, max(now, timer.endAt) + Double(seconds) * 1000)
+            }
             data.activeWorkout?.timer = timer
         }
         if let timer = backup.activeWorkout?.timer, !timer.paused { scheduleNotification(for: timer) }
@@ -261,7 +287,7 @@ final class REPStore: ObservableObject {
     }
 
     func previous(for exerciseID: String) -> REPWorkoutExercise? {
-        guard let performance = performances(for: exerciseID).last else { return nil }
+        guard let performance = performances(for: exerciseID).last(where: { !$0.exercise.skipped && $0.exercise.sets.contains { !$0.warmup && $0.isLogged } }) else { return nil }
         var exercise = performance.exercise
         for index in exercise.sets.indices {
             if let weight = Double(exercise.sets[index].weight) {
@@ -334,14 +360,19 @@ final class REPStore: ObservableObject {
     }
 
     private func scheduleNotification(for timer: REPRestTimer) {
-        guard !timer.paused else { return }
-        Task {
+        guard !timer.paused, timer.endAt > Self.nowMilliseconds else { cancelNotification(); return }
+        let prior = notificationTask
+        prior?.cancel()
+        notificationTask = Task {
+            await prior?.value
+            guard !Task.isCancelled else { return }
             var settings = await notifications.notificationSettings()
             if settings.authorizationStatus == .notDetermined {
                 _ = try? await notifications.requestAuthorization(options: [.alert, .sound])
                 settings = await notifications.notificationSettings()
             }
-            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+            guard !Task.isCancelled, timer.endAt > Self.nowMilliseconds,
+                  settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
             let content = UNMutableNotificationContent()
             content.title = "Rest complete"
             content.body = "Ready for your next set of \(timer.exerciseName)."
@@ -354,8 +385,14 @@ final class REPStore: ObservableObject {
     }
 
     private func cancelNotification() {
-        notifications.removePendingNotificationRequests(withIdentifiers: ["rep.rest.timer"])
-        notifications.removeDeliveredNotifications(withIdentifiers: ["rep.rest.timer"])
+        let prior = notificationTask
+        prior?.cancel()
+        notificationTask = Task {
+            await prior?.value
+            guard !Task.isCancelled else { return }
+            notifications.removePendingNotificationRequests(withIdentifiers: ["rep.rest.timer"])
+            notifications.removeDeliveredNotifications(withIdentifiers: ["rep.rest.timer"])
+        }
     }
 }
 
@@ -377,27 +414,27 @@ extension REPStore {
         guard let workout = activeWorkout, workout.exercises.indices.contains(exerciseIndex),
               workout.exercises[exerciseIndex].sets.indices.contains(setIndex) else { return }
         let reps = Int(workout.exercises[exerciseIndex].sets[setIndex].reps) ?? 0
-        updateSet(exerciseIndex: exerciseIndex, setIndex: setIndex, reps: String(max(0, min(100, reps + delta))))
+        updateSet(exerciseIndex: exerciseIndex, setIndex: setIndex, reps: String(max(0, min(1000, reps + delta))))
         flushPendingSave()
     }
 
     func deloadWeight(for exercise: REPWorkoutExercise) -> Double? {
         let options = backup.preferences.training
         guard options.deload, (exercise.loadType ?? "weighted") == "weighted" else { return nil }
-        let recent = Array(performances(for: exercise.exerciseId).suffix(options.failureThreshold))
+        let recent = Array(performances(for: exercise.exerciseId).filter { !$0.exercise.skipped && REPTraining.working($0.exercise).contains { $0.isLogged } }.suffix(options.failureThreshold))
         guard recent.count == options.failureThreshold,
               let last = recent.last,
-              let rawWeight = REPTraining.working(last.exercise).first.flatMap({ Double($0.weight) }), rawWeight > 0 else { return nil }
+              let rawWeight = REPTraining.working(last.exercise).first(where: { $0.isLogged }).flatMap({ Double($0.weight) }), rawWeight > 0 else { return nil }
         let baseline = REPTraining.convert(rawWeight, from: last.unit, to: unit)
         guard recent.allSatisfy({ performance in
             REPTraining.failed(performance.exercise, planned: exercise.targetSets, target: exercise.targetReps) &&
-            REPTraining.working(performance.exercise).allSatisfy { set in
+            REPTraining.working(performance.exercise).filter { $0.isLogged }.allSatisfy { set in
                 guard let weight = Double(set.weight) else { return false }
                 return abs(REPTraining.convert(weight, from: performance.unit, to: unit) - baseline) < 0.01
             }
         }) else { return nil }
         // A changed working weight (including a confirmed deload) suppresses repeat suggestions.
-        guard exercise.sets.filter({ !$0.warmup }).allSatisfy({ abs((Double($0.weight) ?? 0) - baseline) < 0.01 }) else { return nil }
+        guard exercise.sets.filter({ !$0.warmup }).allSatisfy({ !$0.isLogged && abs((Double($0.weight) ?? 0) - baseline) < 0.01 }) else { return nil }
         return baseline * (1 - options.reductionPercent / 100)
     }
 
@@ -459,5 +496,30 @@ extension REPStore {
         update { $0.activeWorkout = workout }
         // The original history entry stays as a recovery copy until Finish replaces it by ID.
         return activeWorkout?.id == id
+    }
+}
+
+extension REPStore {
+    func setIncrement(exerciseID: String, increment: Double) {
+        guard increment.isFinite, (0...100).contains(increment) else { return }
+        update { data in
+            for p in data.programs.indices {
+                for d in data.programs[p].days.indices {
+                    for e in data.programs[p].days[d].exercises.indices where data.programs[p].days[d].exercises[e].id == exerciseID {
+                        data.programs[p].days[d].exercises[e].increment = increment
+                    }
+                }
+            }
+            if let e = data.activeWorkout?.exercises.firstIndex(where: { $0.exerciseId == exerciseID }) { data.activeWorkout?.exercises[e].increment = increment }
+        }
+    }
+    func progressionSummary(for exercise: REPWorkoutExercise) -> String {
+        guard let range = REPTraining.repRange(exercise.targetReps) else { return "Set a numeric rep range to use progression." }
+        guard backup.preferences.training.progression else { return "Progression is off. Previous weights repeat." }
+        guard (exercise.loadType ?? "weighted") == "weighted" else { return "Automatic load increases apply to weighted exercises." }
+        if REPTraining.reachedUpper(exercise, planned: exercise.targetSets, target: exercise.targetReps) {
+            return "Next session: +" + REPTraining.number(exercise.increment) + " " + unit + ". All working sets reached " + String(range.upperBound) + " reps."
+        }
+        return "Next: +" + REPTraining.number(exercise.increment) + " " + unit + " when all " + String(exercise.targetSets) + " sets reach " + String(range.upperBound) + " reps at the same weight."
     }
 }
