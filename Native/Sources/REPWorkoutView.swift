@@ -2,6 +2,7 @@ import SwiftUI
 
 struct REPWorkoutView: View {
     @ObservedObject var store: REPStore
+    @FocusState private var focusedField: String?
     @State private var confirmFinish = false
     @State private var confirmDiscard = false
 
@@ -16,6 +17,7 @@ struct REPWorkoutView: View {
         .navigationTitle("Workout")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { focusedField = nil } }
             ToolbarItem(placement: .topBarTrailing) { REPThemeMenu(store: store) }
             if store.activeWorkout != nil {
                 ToolbarItem(placement: .topBarLeading) {
@@ -66,7 +68,7 @@ struct REPWorkoutView: View {
                                     Spacer()
                                     Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
                                 }
-                                .padding(14)
+                                .padding(12)
                                 .background(.background, in: RoundedRectangle(cornerRadius: 18))
                                 .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.quaternary, lineWidth: 1))
                             }
@@ -88,30 +90,27 @@ struct REPWorkoutView: View {
 
     private func activeWorkout(_ workout: REPWorkout) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(workout.dayName).font(.largeTitle.bold())
+                    Text(workout.dayName).font(.title2.bold())
                     Text(workout.programName + " · " + repDate(workout.startedAt))
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                if let timer = workout.timer {
-                    restTimer(timer)
-                }
+
 
                 let completed = workout.exercises.reduce(0) { $0 + $1.sets.filter { $0.status == .completed && !$0.warmup }.count }
                 let planned = workout.exercises.reduce(0) { $0 + $1.sets.filter { !$0.warmup }.count }
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(completed) of \(planned) sets").font(.headline)
-                        Text("Your session saves as you go.").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button("Finish") { confirmFinish = true }
                         .font(.subheadline.weight(.semibold)).foregroundStyle(REPBrand.red)
                 }
-                .padding(14)
+                .padding(12)
                 .background(.background, in: RoundedRectangle(cornerRadius: 16))
 
                 ForEach(workout.exercises.indices, id: \.self) { index in
@@ -123,15 +122,20 @@ struct REPWorkoutView: View {
                 }
                 .buttonStyle(.borderedProminent).tint(REPBrand.red)
             }
-            .padding(16)
-            .padding(.bottom, 24)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(Color(uiColor: .systemGroupedBackground))
+        .simultaneousGesture(TapGesture().onEnded { focusedField = nil }, including: .gesture)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let timer = workout.timer { restTimer(timer).padding(.horizontal, 12).padding(.vertical, 6).background(.regularMaterial) }
+        }
     }
 
     private func exerciseCard(_ exercise: REPWorkoutExercise, index: Int) -> some View {
         let previous = store.previous(for: exercise.exerciseId)
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(exercise.name).font(.headline)
@@ -152,7 +156,7 @@ struct REPWorkoutView: View {
                 Text("SET").frame(width: 28)
                 Text(store.unit.uppercased()).frame(maxWidth: .infinity)
                 Text("REPS").frame(width: 56)
-                Text("DONE").frame(width: 48)
+                Text("DONE").frame(width: 44)
             }
             .font(.system(size: 9, weight: .bold, design: .rounded)).tracking(0.8).foregroundStyle(.tertiary)
 
@@ -165,13 +169,14 @@ struct REPWorkoutView: View {
                         .frame(width: 28)
                     TextField("—", text: setBinding(exerciseIndex: index, setIndex: setIndex, field: .weight))
                         .keyboardType(.decimalPad)
+                        .focused($focusedField, equals: "weight-\(index)-\(setIndex)")
                         .multilineTextAlignment(.center)
                         .font(.body.monospacedDigit())
                         .padding(.vertical, 9)
                         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 9))
-                    Text("×").font(.caption.weight(.medium)).foregroundStyle(.tertiary)
                     TextField("\(exercise.targetReps)", text: setBinding(exerciseIndex: index, setIndex: setIndex, field: .reps))
                         .keyboardType(.numberPad)
+                        .focused($focusedField, equals: "reps-\(index)-\(setIndex)")
                         .multilineTextAlignment(.center)
                         .font(.body.monospacedDigit())
                         .frame(width: 56)
@@ -194,7 +199,7 @@ struct REPWorkoutView: View {
             }
             .foregroundStyle(REPBrand.red)
         }
-        .padding(14)
+        .padding(12)
         .background(.background, in: RoundedRectangle(cornerRadius: 17))
         .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(.quaternary, lineWidth: 1))
     }
@@ -218,30 +223,26 @@ struct REPWorkoutView: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let timerMs = timer.paused ? timer.remainingMs : timer.endAt - context.date.timeIntervalSince1970 * 1000
             let remaining = max(0, Int(ceil(timerMs / 1000)))
-            HStack(spacing: 12) {
-                Image(systemName: remaining == 0 ? "checkmark.circle.fill" : "timer")
-                    .font(.title3.weight(.semibold)).foregroundStyle(REPBrand.red)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(timer.paused ? "REST PAUSED" : remaining == 0 ? "REST COMPLETE" : "REST · \(timer.exerciseName)")
-                        .font(.caption.weight(.bold)).tracking(0.6).foregroundStyle(.secondary)
-                    Text(remaining == 0 && !timer.paused ? "Ready for set \(timer.setNumber + 1)" : "\(remaining / 60):\(String(format: "%02d", remaining % 60))")
-                        .font(.title2.weight(.bold).monospacedDigit())
+            VStack(spacing: 5) {
+                HStack(spacing: 8) {
+                    Image(systemName: "timer").foregroundStyle(REPBrand.red)
+                    Text(timer.exerciseName).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    Text("\(remaining / 60):\(String(format: "%02d", remaining % 60))")
+                        .font(.title3.bold().monospacedDigit()).foregroundStyle(REPBrand.red)
                 }
-                Spacer()
-                if remaining > 0 || timer.paused {
+                HStack {
+                    Text(timer.paused ? "Paused" : remaining == 0 ? "Ready for next set" : "Rest")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
                     Button("+30") { store.adjustRest(by: 30) }
-                        .font(.subheadline.weight(.semibold))
                     Button(timer.paused ? "Resume" : "Pause") { store.toggleRestPause() }
-                        .font(.subheadline.weight(.semibold))
                     Button("Skip") { store.skipRest() }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(REPBrand.red)
-                } else {
-                    Button { store.skipRest() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                        .accessibilityLabel("Dismiss rest timer")
                 }
+                .font(.subheadline.weight(.semibold)).buttonStyle(.borderless)
             }
-            .padding(14)
-            .background(REPBrand.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(REPBrand.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
         }
     }
 }

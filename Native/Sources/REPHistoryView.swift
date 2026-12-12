@@ -5,8 +5,8 @@ struct REPHistoryView: View {
     @State private var selectedWorkout: REPWorkout?
 
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 11) {
+        List {
+            Group {
                 if store.history.isEmpty {
                     REPEmptyState(title: "No workouts yet", detail: "Finished sessions will be saved here.")
                 } else {
@@ -34,10 +34,11 @@ struct REPHistoryView: View {
                             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.quaternary, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("Delete", role: .destructive) { store.deleteWorkout(workout.id) } }
                     }
                 }
             }
-            .padding(16)
+
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("History")

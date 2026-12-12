@@ -17,8 +17,8 @@ struct REPProgramView: View {
     private var program: REPProgram? { store.activeProgram }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+        List {
+            Group {
                 if let program {
                     Menu {
                         ForEach(store.backup.programs) { item in
@@ -77,8 +77,7 @@ struct REPProgramView: View {
                         .font(.footnote).foregroundStyle(.orange)
                 }
             }
-            .padding(18)
-            .padding(.bottom, 20)
+
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Program")
@@ -138,7 +137,7 @@ struct REPProgramView: View {
     }
 
     private func dayCard(_ day: REPDay, program: REPProgram) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
+        Section {
             HStack {
                 Text(day.name.uppercased()).font(.caption.weight(.bold)).tracking(1)
                 Spacer()
@@ -147,6 +146,9 @@ struct REPProgramView: View {
                 }
                 .buttonStyle(.plain).foregroundStyle(.secondary)
                 .accessibilityLabel("Edit \(day.name)")
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button("Delete day", role: .destructive) { store.deleteDay(programID: program.id, dayID: day.id) }
             }
             if day.exercises.isEmpty {
                 Text("No exercises yet").font(.subheadline).foregroundStyle(.secondary)
@@ -168,6 +170,9 @@ struct REPProgramView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button("Delete", role: .destructive) { store.deleteExercise(exercise.id, programID: program.id, dayID: day.id) }
+                    }
                 }
             }
             Button {
@@ -177,9 +182,7 @@ struct REPProgramView: View {
             }
             .foregroundStyle(REPBrand.red)
         }
-        .padding(14)
-        .background(.background, in: RoundedRectangle(cornerRadius: 17))
-        .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(.quaternary, lineWidth: 1))
+
     }
 
     private var backupFilename: String { "rep-backup-\(Date.now.formatted(.iso8601.year().month().day().dateSeparator(.dash)))" }
