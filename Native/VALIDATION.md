@@ -1,4 +1,14 @@
-# REP UX validation status — 12 December 2026
+# REP native validation status
+
+## V2.2 — implementation complete; validation blocked
+
+V2.2 adds equipment-aware plate loading and persistent exercise instructions. Six targeted unit tests and two simulator UI scenarios were added alongside the existing regression suite. They cover equipment inference/manual correction, calculator visibility, custom/zero starting resistance, unit conversion, notes from Workout and Program, future sessions, backup/restore, and preservation of historical session notes.
+
+The [V2.2 workflow attempt](https://github.com/dadzinh0/REP/actions/runs/49027061861) was rejected before a runner started. GitHub currently reports `dadzinh0/REP` as **private**. Its check annotation states: “The job was not started because recent account payments have failed or your spending limit needs to be increased.” No spending limit, billing setting or repository visibility was changed.
+
+**No V2.2 test or compilation result is available yet.** The intended suite now contains 26 unit tests and 6 UI scenarios; these counts describe tests added, not successful executions. The implementation and tests are pushed, awaiting an available runner. The local root IPA remains the validated V2.1 release documented below and must not be presented as V2.2.
+
+## Previous validated V2.1 release
 
 ## Release completed
 
