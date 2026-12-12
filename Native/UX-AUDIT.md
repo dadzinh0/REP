@@ -51,3 +51,11 @@ XCUITest runs real views on an iPhone 11 simulator (iOS 18.5), not a web approxi
 Each scenario uses isolated simulator-only Debug fixtures. Production data paths and the delivered Release app do not include that fixture mechanism. UI test screenshot attachments and raw xcresult evidence are retained as a one-day private Actions artifact.
 
 Physical-device checks still required: notification delivery/sound with the phone locked and the user's permission/Focus configuration, haptics/touch comfort on hardware, large Dynamic Type/VoiceOver, and long-duration battery behavior. Simulator UI evidence does not establish those hardware behaviors. Legacy data without unit/load-type metadata cannot recover information that was never recorded; existing fallback rules remain documented in README.
+
+### Additional issues found by UI testing
+
+The simulator tests uncovered a focus conflict that unit tests could not: an ancestor simultaneous tap gesture dismissed the keyboard during native double-tap selection. Dismissal now belongs to non-input backgrounds and the workout heading, leaving text fields' selection gestures alone. UI scenarios explicitly verify Done, non-input taps and interactive drag dismissal.
+
+A progression-switch tap also failed its UI acceptance check. Progression/deload rows now expose a bounded native switch separately from the label, with an explicit label action. UI tests exercise off/on changes and increment persistence after closing and reopening the sheet.
+
+The first UI run also caught test-harness assumptions: deleting at a centered field's insertion point could prepend rather than replace text, and SwiftUI's LabeledContent combined the PR label/value into one accessible element. The harness now uses native text selection and verifies the combined record value, retaining the actual numerical assertions.

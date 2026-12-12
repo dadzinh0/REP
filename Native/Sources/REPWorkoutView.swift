@@ -105,7 +105,7 @@ struct REPWorkoutView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(workout.dayName).font(.title2.bold())
+                    Text(workout.dayName).font(.title2.bold()).onTapGesture { focusedField = nil }.accessibilityIdentifier("workout.heading")
                     Text(workout.programName + " · " + repDate(workout.startedAt))
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -139,8 +139,8 @@ struct REPWorkoutView: View {
             .padding(.vertical, 8)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color(uiColor: .systemGroupedBackground))
-        .simultaneousGesture(TapGesture().onEnded { focusedField = nil }, including: .gesture)
+        .background(Color(uiColor: .systemGroupedBackground).onTapGesture { focusedField = nil })
+
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let timer = workout.timer { restTimer(timer).padding(.horizontal, 12).padding(.vertical, 6).background(.regularMaterial) }
         }
@@ -249,7 +249,7 @@ struct REPWorkoutView: View {
             }.font(.caption.weight(.semibold)).buttonStyle(.plain).foregroundStyle(REPBrand.red)
         }
         .padding(12)
-        .background(.background, in: RoundedRectangle(cornerRadius: 17))
+        .background { RoundedRectangle(cornerRadius: 17).fill(.background).onTapGesture { focusedField = nil } }
         .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(.quaternary, lineWidth: 1))
     }
 

@@ -16,12 +16,12 @@ struct REPTrainingSettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle("Double progression", isOn: $options.progression)
+                    REPTrainingToggle(title: "Double progression", isOn: $options.progression, identifier: "settings.progression")
                     Text("Increase the next session’s weight when every working set reaches the upper rep target at the same load. Set each exercise’s increment in its editor; edit any suggested weight during training.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
-                    Toggle("Suggest deloads", isOn: $options.deload)
+                    REPTrainingToggle(title: "Suggest deloads", isOn: $options.deload, identifier: "settings.deload")
                     if options.deload {
                         Stepper("After \(options.failureThreshold) missed sessions", value: $options.failureThreshold, in: 1...10)
                         Stepper("Reduce by \(Int(options.reductionPercent))%", value: $options.reductionPercent, in: 1...50, step: 1)
@@ -196,7 +196,7 @@ struct REPExerciseToolsView: View {
                 }
                 if tool == "progress" {
                     Section("Double progression") {
-                        Toggle("Double progression", isOn: $options.progression).accessibilityIdentifier("progress.enabled")
+                        REPTrainingToggle(title: "Double progression", isOn: $options.progression, identifier: "progress.enabled")
                         if let exercise { Text(store.progressionSummary(for: exercise)).font(.subheadline).accessibilityIdentifier("progress.reason") }
                         HStack {
                             Text("Weight increment")
@@ -207,7 +207,7 @@ struct REPExerciseToolsView: View {
                         Text("For this exercise: reach the upper rep target on all working sets at the same weight, then add the increment next session and restart at the lower rep target. Mixed weights or unlogged sets repeat the weight.").font(.footnote).foregroundStyle(.secondary)
                     }
                     Section("Deload suggestions") {
-                        Toggle("Suggest deloads", isOn: $options.deload).accessibilityIdentifier("progress.deload")
+                        REPTrainingToggle(title: "Suggest deloads", isOn: $options.deload, identifier: "progress.deload")
                         if options.deload {
                             Stepper("After \(options.failureThreshold) missed sessions", value: $options.failureThreshold, in: 1...10)
                             Stepper("Reduce by \(Int(options.reductionPercent))%", value: $options.reductionPercent, in: 1...50)
@@ -232,6 +232,19 @@ struct REPExerciseToolsView: View {
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = false } }
             }
             .sheet(isPresented: $showRecords) { REPInsightsView(store: store, initialExerciseID: exerciseID) }
+        }
+    }
+}
+
+private struct REPTrainingToggle: View {
+    let title: String
+    @Binding var isOn: Bool
+    let identifier: String
+    var body: some View {
+        HStack {
+            Button(title) { isOn.toggle() }.buttonStyle(.borderless).foregroundStyle(.primary)
+            Spacer()
+            Toggle(title, isOn: $isOn).labelsHidden().fixedSize().accessibilityIdentifier(identifier)
         }
     }
 }
