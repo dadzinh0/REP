@@ -123,15 +123,26 @@ final class REPStore: ObservableObject {
 
     func startWorkout(day: REPDay) {
         guard let program = activeProgram else { return }
+        guard activeWorkout == nil else { return }
         let exercises = day.exercises.map { exercise in
-            REPWorkoutExercise(
-                exerciseId: exercise.id, name: exercise.name, muscle: exercise.muscle,
-                targetSets: exercise.sets, targetReps: exercise.reps, rest: exercise.rest,
-                increment: exercise.increment,
-                sets: (0..<exercise.sets).map { _ in REPSet() }
-            )
+            let previous = performances(for: exercise.id).last
+            let oldSets = previous.map { REPTraining.working($0.exercise) } ?? []
+            let increase = backup.preferences.training.progression && (exercise.loadType ?? "weighted") == "weighted" &&
+                previous.map { REPTraining.reachedUpper($0.exercise, planned: exercise.sets, target: exercise.reps) } == true
+            let sets = (0..<exercise.sets).map { index -> REPSet in
+                let source = oldSets.indices.contains(index) ? oldSets[index] : oldSets.last
+                let weight = source.flatMap { Double($0.weight) }.map { raw in
+                    REPTraining.convert(raw, from: previous?.unit ?? unit, to: unit) + (increase ? max(0, exercise.increment) : 0)
+                }
+                return REPSet(weight: weight.map(REPTraining.number) ?? "", reps: REPTraining.repRange(exercise.reps).map { String($0.lowerBound) } ?? "")
+            }
+            var item = REPWorkoutExercise(exerciseId: exercise.id, name: exercise.name, muscle: exercise.muscle,
+                targetSets: exercise.sets, targetReps: exercise.reps, rest: exercise.rest, increment: exercise.increment, sets: sets)
+            item.loadType = exercise.loadType
+            return item
         }
-        let workout = REPWorkout(startedAt: Self.nowMilliseconds, programId: program.id, programName: program.name, dayId: day.id, dayName: day.name, exercises: exercises)
+        var workout = REPWorkout(startedAt: Self.nowMilliseconds, programId: program.id, programName: program.name, dayId: day.id, dayName: day.name, exercises: exercises)
+        workout.weightUnit = unit
         update { $0.activeWorkout = workout }
     }
 
@@ -170,9 +181,13 @@ final class REPStore: ObservableObject {
     }
 
     func addSet(exerciseIndex: Int) {
+        guard let workout = activeWorkout, workout.exercises.indices.contains(exerciseIndex),
+              workout.exercises[exerciseIndex].sets.filter({ !$0.warmup }).count < 30 else { return }
         update { data in
             guard data.activeWorkout?.exercises.indices.contains(exerciseIndex) == true else { return }
-            data.activeWorkout?.exercises[exerciseIndex].sets.append(REPSet())
+            let exercise = data.activeWorkout!.exercises[exerciseIndex]
+            let prior = exercise.sets.last(where: { !$0.warmup })
+            data.activeWorkout?.exercises[exerciseIndex].sets.append(REPSet(weight: prior?.weight ?? "", reps: REPTraining.repRange(exercise.targetReps).map { String($0.lowerBound) } ?? ""))
             data.activeWorkout?.exercises[exerciseIndex].targetSets += 1
         }
     }
@@ -225,9 +240,14 @@ final class REPStore: ObservableObject {
         guard var workout = backup.activeWorkout else { return }
         let now = Self.nowMilliseconds
         workout.completedAt = now
-        workout.durationMs = now - workout.startedAt
+        workout.durationMs = workout.resumedAt.map { (workout.durationMs ?? 0) + max(0, now - $0) } ?? (now - workout.startedAt)
+        workout.resumedAt = nil
         workout.timer = nil
-        update { data in data.history.append(workout); data.activeWorkout = nil }
+        update { data in
+            if let index = data.history.firstIndex(where: { $0.id == workout.id }) { data.history[index] = workout }
+            else { data.history.append(workout) }
+            data.activeWorkout = nil
+        }
         cancelNotification()
     }
 
@@ -241,7 +261,14 @@ final class REPStore: ObservableObject {
     }
 
     func previous(for exerciseID: String) -> REPWorkoutExercise? {
-        history.first(where: { $0.exercises.contains(where: { $0.exerciseId == exerciseID }) })?.exercises.first { $0.exerciseId == exerciseID }
+        guard let performance = performances(for: exerciseID).last else { return nil }
+        var exercise = performance.exercise
+        for index in exercise.sets.indices {
+            if let weight = Double(exercise.sets[index].weight) {
+                exercise.sets[index].weight = REPTraining.number(REPTraining.convert(weight, from: performance.unit, to: unit))
+            }
+        }
+        return exercise
     }
 
     func setTheme(_ theme: String) {
@@ -249,7 +276,21 @@ final class REPStore: ObservableObject {
     }
 
     func setUnit(_ unit: String) {
-        update { $0.preferences.weightUnit = unit }
+        guard ["kg", "lb"].contains(unit), activeWorkout == nil else { return }
+        let oldUnit = self.unit
+        update { data in
+            for index in data.history.indices where data.history[index].weightUnit == nil { data.history[index].weightUnit = oldUnit }
+            if oldUnit != unit {
+                for p in data.programs.indices {
+                    for d in data.programs[p].days.indices {
+                        for e in data.programs[p].days[d].exercises.indices {
+                            data.programs[p].days[d].exercises[e].increment = REPTraining.convert(data.programs[p].days[d].exercises[e].increment, from: oldUnit, to: unit)
+                        }
+                    }
+                }
+            }
+            data.preferences.weightUnit = unit
+        }
     }
 
     func importProgram(_ program: REPProgram) {
@@ -321,4 +362,102 @@ final class REPStore: ObservableObject {
 private enum REPStorageError: LocalizedError {
     case unreadable
     var errorDescription: String? { "Saved data could not be read, so REP cannot create a backup from it. Restore a valid JSON backup first." }
+}
+
+extension REPStore {
+    func performances(for exerciseID: String) -> [REPPerformance] {
+        backup.history.sorted { $0.startedAt < $1.startedAt }.flatMap { workout in
+            workout.exercises.filter { $0.exerciseId == exerciseID }.map {
+                REPPerformance(workoutID: workout.id, date: Date(timeIntervalSince1970: workout.startedAt / 1000), exercise: $0, unit: workout.weightUnit ?? unit)
+            }
+        }
+    }
+
+    func adjustReps(exerciseIndex: Int, setIndex: Int, by delta: Int) {
+        guard let workout = activeWorkout, workout.exercises.indices.contains(exerciseIndex),
+              workout.exercises[exerciseIndex].sets.indices.contains(setIndex) else { return }
+        let reps = Int(workout.exercises[exerciseIndex].sets[setIndex].reps) ?? 0
+        updateSet(exerciseIndex: exerciseIndex, setIndex: setIndex, reps: String(max(0, min(100, reps + delta))))
+        flushPendingSave()
+    }
+
+    func deloadWeight(for exercise: REPWorkoutExercise) -> Double? {
+        let options = backup.preferences.training
+        guard options.deload, (exercise.loadType ?? "weighted") == "weighted" else { return nil }
+        let recent = Array(performances(for: exercise.exerciseId).suffix(options.failureThreshold))
+        guard recent.count == options.failureThreshold,
+              let last = recent.last,
+              let rawWeight = REPTraining.working(last.exercise).first.flatMap({ Double($0.weight) }), rawWeight > 0 else { return nil }
+        let baseline = REPTraining.convert(rawWeight, from: last.unit, to: unit)
+        guard recent.allSatisfy({ performance in
+            REPTraining.failed(performance.exercise, planned: exercise.targetSets, target: exercise.targetReps) &&
+            REPTraining.working(performance.exercise).allSatisfy { set in
+                guard let weight = Double(set.weight) else { return false }
+                return abs(REPTraining.convert(weight, from: performance.unit, to: unit) - baseline) < 0.01
+            }
+        }) else { return nil }
+        // A changed working weight (including a confirmed deload) suppresses repeat suggestions.
+        guard exercise.sets.filter({ !$0.warmup }).allSatisfy({ abs((Double($0.weight) ?? 0) - baseline) < 0.01 }) else { return nil }
+        return baseline * (1 - options.reductionPercent / 100)
+    }
+
+    func setWorkingWeight(exerciseID: String, weight: Double) {
+        guard weight.isFinite, weight >= 0 else { return }
+        update { data in
+            guard var workout = data.activeWorkout, let e = workout.exercises.firstIndex(where: { $0.exerciseId == exerciseID }) else { return }
+            for s in workout.exercises[e].sets.indices where !workout.exercises[e].sets[s].warmup && workout.exercises[e].sets[s].status == .pending {
+                workout.exercises[e].sets[s].weight = REPTraining.number(weight)
+            }
+            data.activeWorkout = workout
+        }
+    }
+
+    func addWarmups(exerciseID: String, sets: [REPSet]) {
+        guard !sets.isEmpty, sets.count <= 8, sets.allSatisfy({ $0.warmup }) else { return }
+        update { data in
+            guard var workout = data.activeWorkout, let e = workout.exercises.firstIndex(where: { $0.exerciseId == exerciseID }) else { return }
+            // Keep logged warm-ups; replace only the unlogged warm-ups.
+            workout.exercises[e].sets.removeAll { $0.warmup && $0.status == .pending }
+            let uniqueSets = sets.map { set -> REPSet in var copy = set; copy.id = UUID().uuidString; return copy }
+            workout.exercises[e].sets.insert(contentsOf: uniqueSets, at: 0)
+            data.activeWorkout = workout
+        }
+    }
+
+    func saveTrainingOptions(_ options: REPTrainingOptions) {
+        guard options.isValid else { errorMessage = "Check your training settings and plate inventory."; return }
+        update { $0.preferences.training = options }
+    }
+
+    @discardableResult
+    func saveCompletedWorkout(_ workout: REPWorkout) -> Bool {
+        guard !storageLocked, activeWorkout?.id != workout.id, let index = backup.history.firstIndex(where: { $0.id == workout.id }) else { return false }
+        var candidate = backup
+        candidate.history[index] = workout
+        do { _ = try candidate.validated() } catch { errorMessage = "Use numeric weights and reps, or leave a field empty."; return false }
+        update { $0.history[index] = workout }
+        return true
+    }
+
+    @discardableResult
+    func resumeWorkout(_ id: String) -> Bool {
+        guard activeWorkout == nil, var workout = backup.history.first(where: { $0.id == id }) else { return false }
+        workout.timer = nil
+        workout.resumedAt = Date().timeIntervalSince1970 * 1000
+        let originalUnit = workout.weightUnit ?? unit
+        if originalUnit != unit {
+            for e in workout.exercises.indices {
+                workout.exercises[e].increment = REPTraining.convert(workout.exercises[e].increment, from: originalUnit, to: unit)
+                for s in workout.exercises[e].sets.indices {
+                    if let weight = Double(workout.exercises[e].sets[s].weight) {
+                        workout.exercises[e].sets[s].weight = REPTraining.number(REPTraining.convert(weight, from: originalUnit, to: unit))
+                    }
+                }
+            }
+        }
+        workout.weightUnit = unit
+        update { $0.activeWorkout = workout }
+        // The original history entry stays as a recovery copy until Finish replaces it by ID.
+        return activeWorkout?.id == id
+    }
 }

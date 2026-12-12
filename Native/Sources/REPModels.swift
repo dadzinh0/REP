@@ -12,7 +12,7 @@ struct REPSet: Codable, Identifiable {
     var warmup = false
     var rir: String?
 
-    var canComplete: Bool { !reps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var canComplete: Bool { Int(reps).map { $0 > 0 && $0 <= 1000 } ?? false }
 
     enum CodingKeys: String, CodingKey { case id, weight, reps, status, warmup, rir }
 
@@ -95,10 +95,12 @@ struct REPPreferences: Codable {
     var returnWeek = 1
     var returnExercises: [REPExercise] = []
     var exerciseSettings: [String: REPExerciseSettings] = [:]
+    var training = REPTrainingOptions()
 
     enum CodingKeys: String, CodingKey {
         case theme, restCompound, restIsolation, weightUnit, sessionsPerWeek
         case returnEnabled, returnWeek, returnExercises, exerciseSettings
+        case training
     }
 
     init() {}
@@ -114,6 +116,7 @@ struct REPPreferences: Codable {
         returnWeek = try values.decodeIfPresent(Int.self, forKey: .returnWeek) ?? 1
         returnExercises = try values.decodeIfPresent([REPExercise].self, forKey: .returnExercises) ?? []
         exerciseSettings = try values.decodeIfPresent([String: REPExerciseSettings].self, forKey: .exerciseSettings) ?? [:]
+        training = try values.decodeIfPresent(REPTrainingOptions.self, forKey: .training) ?? REPTrainingOptions()
     }
 }
 
@@ -146,6 +149,7 @@ struct REPRestTimer: Codable {
 }
 
 struct REPWorkoutExercise: Codable, Identifiable {
+    var loadType: String? = nil
     var exerciseId: String
     var name: String
     var muscle: String = "Other"
@@ -160,7 +164,7 @@ struct REPWorkoutExercise: Codable, Identifiable {
 
     var id: String { exerciseId }
 
-    enum CodingKeys: String, CodingKey { case exerciseId, name, muscle, targetSets, targetReps, rest, increment, skipped, notes, rirEnabled, sets }
+    enum CodingKeys: String, CodingKey { case loadType, exerciseId, name, muscle, targetSets, targetReps, rest, increment, skipped, notes, rirEnabled, sets }
 
     init(exerciseId: String, name: String, muscle: String = "Other", targetSets: Int, targetReps: String, rest: Int = 90, increment: Double = 2.5, skipped: Bool = false, notes: String = "", rirEnabled: Bool = false, sets: [REPSet]) {
         self.exerciseId = exerciseId; self.name = name; self.muscle = muscle; self.targetSets = targetSets
@@ -170,6 +174,7 @@ struct REPWorkoutExercise: Codable, Identifiable {
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        loadType = try values.decodeIfPresent(String.self, forKey: .loadType)
         exerciseId = try values.decode(String.self, forKey: .exerciseId)
         name = try values.decode(String.self, forKey: .name)
         muscle = try values.decodeIfPresent(String.self, forKey: .muscle) ?? "Other"
@@ -185,6 +190,8 @@ struct REPWorkoutExercise: Codable, Identifiable {
 }
 
 struct REPWorkout: Codable, Identifiable {
+    var weightUnit: String? = nil
+    var resumedAt: Double? = nil
     var id: String = UUID().uuidString.lowercased()
     var startedAt: Double
     var programId: String
@@ -198,7 +205,7 @@ struct REPWorkout: Codable, Identifiable {
     var completedAt: Double?
     var durationMs: Double?
 
-    enum CodingKeys: String, CodingKey { case id, startedAt, programId, programName, dayId, dayName, returnMode, exercises, notes, timer, completedAt, durationMs }
+    enum CodingKeys: String, CodingKey { case weightUnit, resumedAt, id, startedAt, programId, programName, dayId, dayName, returnMode, exercises, notes, timer, completedAt, durationMs }
 
     init(id: String = UUID().uuidString.lowercased(), startedAt: Double, programId: String = "", programName: String = "", dayId: String = "", dayName: String = "Workout", returnMode: Bool = false, exercises: [REPWorkoutExercise], notes: String = "", timer: REPRestTimer? = nil, completedAt: Double? = nil, durationMs: Double? = nil) {
         self.id = id; self.startedAt = startedAt; self.programId = programId; self.programName = programName
@@ -208,6 +215,8 @@ struct REPWorkout: Codable, Identifiable {
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        weightUnit = try values.decodeIfPresent(String.self, forKey: .weightUnit)
+        resumedAt = try values.decodeIfPresent(Double.self, forKey: .resumedAt)
         id = try values.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString.lowercased()
         startedAt = try values.decode(Double.self, forKey: .startedAt)
         programId = try values.decodeIfPresent(String.self, forKey: .programId) ?? ""
@@ -238,7 +247,8 @@ struct REPBackup: Codable {
     }
 
     func validated() throws -> REPBackup {
-        guard version == 1, !programs.isEmpty,
+        guard version == 1, !programs.isEmpty, preferences.training.isValid,
+              ["kg", "lb"].contains(preferences.weightUnit),
               programs.contains(where: { $0.id == activeProgramId }),
               programs.allSatisfy({ !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.days.allSatisfy(Self.validDay) }),
               history.allSatisfy(Self.validWorkout),
@@ -258,7 +268,7 @@ struct REPBackup: Codable {
     }
 
     private static func validWorkout(_ workout: REPWorkout) -> Bool {
-        workout.startedAt.isFinite && workout.exercises.allSatisfy { exercise in
+        workout.startedAt.isFinite && (workout.weightUnit.map { ["kg", "lb"].contains($0) } ?? true) && workout.exercises.allSatisfy { exercise in
             !exercise.exerciseId.isEmpty && !exercise.name.isEmpty && (0...30).contains(exercise.targetSets) &&
             !exercise.targetReps.isEmpty && exercise.sets.allSatisfy { set in
                 set.weight.isEmpty || Double(set.weight).map(\.isFinite) == true
