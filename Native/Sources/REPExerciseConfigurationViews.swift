@@ -41,10 +41,10 @@ struct REPExerciseNotesView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section(name) {
+                Section {
                     TextEditor(text: $text).font(.body).frame(minHeight: 180).focused($editing)
                         .accessibilityLabel("Exercise instructions").accessibilityIdentifier("notes.text")
-                } footer: { Text("Machine settings, seat height, bench angle, grip or technique. Saved notes carry into future workouts.") }
+                } header: { Text(name) } footer: { Text("Machine settings, seat height, bench angle, grip or technique. Saved notes carry into future workouts.") }
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Exercise notes").navigationBarTitleDisplayMode(.inline)
