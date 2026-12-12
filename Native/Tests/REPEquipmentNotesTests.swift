@@ -36,7 +36,7 @@ final class REPEquipmentNotesTests: XCTestCase {
         XCTAssertEqual(decoded.history[0].exercises[0].resolvedEquipment, .dumbbell)
     }
     @MainActor func testNotesAndEquipmentSurviveFutureWorkoutsAndBackupRestore() throws {
-        let store = store()
+        let store = self.store()
         let notes = "Seat 5\nGrip: neutral\nBench 30° — contrôle"
         store.saveInstructions(exerciseID: "lift", text: notes)
         store.saveEquipment(exerciseID: "lift", equipment: .smithMachine, startingResistance: 10)
@@ -61,7 +61,7 @@ final class REPEquipmentNotesTests: XCTestCase {
         XCTAssertEqual(restored.history[0].exercises[0].instructions, notes + "\nSlow eccentric")
     }
     @MainActor func testProgramEditsUpdateActiveMetadataAndUnitsConvertResistanceOnly() throws {
-        let store = store(); store.startWorkout(day: store.activeProgram!.days[0])
+        let store = self.store(); store.startWorkout(day: store.activeProgram!.days[0])
         var exercise = store.activeProgram!.days[0].exercises[0]
         exercise.equipment = .plateLoadedMachine; exercise.startingResistance = 10; exercise.instructions = "Seat 5"
         store.saveExercise(exercise, programID: store.activeProgram!.id, dayID: store.activeProgram!.days[0].id)
@@ -75,7 +75,7 @@ final class REPEquipmentNotesTests: XCTestCase {
         XCTAssertEqual(store.activeWorkout!.exercises[0].startingResistance ?? 0, 22.046226218, accuracy: 0.001)
     }
     @MainActor func testNonPlateEquipmentDoesNotChangeWarmupOrProgressionRules() {
-        let store = store(); store.saveEquipment(exerciseID: "lift", equipment: .dumbbell, startingResistance: nil)
+        let store = self.store(); store.saveEquipment(exerciseID: "lift", equipment: .dumbbell, startingResistance: nil)
         store.startWorkout(day: store.activeProgram!.days[0])
         store.update { data in for index in data.activeWorkout!.exercises[0].sets.indices { data.activeWorkout!.exercises[0].sets[index] = REPSet(weight: "20", reps: "12", status: .completed) } }
         let exercise = store.activeWorkout!.exercises[0]
