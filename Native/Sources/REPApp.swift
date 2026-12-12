@@ -1,31 +1,80 @@
 import SwiftUI
 
+enum REPSection: Hashable {
+    case workout, program, history
+}
+
+enum REPBrand {
+    static let red = Color(red: 237.0 / 255, green: 37.0 / 255, blue: 43.0 / 255)
+}
+
 @main
 struct REPApp: App {
+    @StateObject private var store = REPStore()
+
+    private var colorScheme: ColorScheme? {
+        switch store.backup.preferences.theme {
+        case "light": .light
+        case "dark": .dark
+        default: nil
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
-            PipelineCheckView()
+            TabView {
+                NavigationStack { REPWorkoutView(store: store) }
+                    .tabItem { Label("Workout", systemImage: "dumbbell") }
+                NavigationStack { REPProgramView(store: store) }
+                    .tabItem { Label("Program", systemImage: "list.clipboard") }
+                NavigationStack { REPHistoryView(store: store) }
+                    .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+            }
+            .tint(REPBrand.red)
+            .preferredColorScheme(colorScheme)
+            .alert("REP", isPresented: Binding(
+                get: { store.errorMessage != nil },
+                set: { if !$0 { store.errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) { store.errorMessage = nil }
+            } message: {
+                Text(store.errorMessage ?? "")
+            }
         }
     }
 }
 
-private struct PipelineCheckView: View {
-    @State private var taps = 0
-    private let repRed = Color(red: 237.0 / 255, green: 37.0 / 255, blue: 43.0 / 255)
+struct REPThemeMenu: View {
+    @ObservedObject var store: REPStore
 
     var body: some View {
-        VStack(spacing: 24) {
-            Text("REP")
-                .font(.system(size: 48, weight: .black, design: .rounded))
-                .foregroundStyle(repRed)
-            Text("Native iOS build check")
-                .font(.title2.weight(.semibold))
-            Text("SwiftUI · iOS 18 · ARM64")
-                .foregroundStyle(.secondary)
-            Button("Tap to verify · \(taps)") { taps += 1 }
-                .buttonStyle(.borderedProminent)
-                .tint(repRed)
+        Menu {
+            Button { store.setTheme("system") } label: {
+                Label("System", systemImage: "circle.lefthalf.filled")
+            }
+            Button { store.setTheme("light") } label: {
+                Label("Light", systemImage: "sun.max")
+            }
+            Button { store.setTheme("dark") } label: {
+                Label("Dark", systemImage: "moon")
+            }
+        } label: {
+            Image(systemName: store.backup.preferences.theme == "dark" ? "moon" : "sun.max")
         }
-        .padding(32)
+        .accessibilityLabel("Appearance")
     }
+}
+
+struct REPEmptyState: View {
+    let title: String
+    let detail: String
+
+    var body: some View {
+        ContentUnavailableView(title, systemImage: "dumbbell", description: Text(detail))
+            .padding(.vertical, 28)
+    }
+}
+
+func repDate(_ milliseconds: Double, style: Date.FormatStyle = .dateTime.weekday(.abbreviated).month(.abbreviated).day()) -> String {
+    Date(timeIntervalSince1970: milliseconds / 1000).formatted(style)
 }

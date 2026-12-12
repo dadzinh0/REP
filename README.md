@@ -1,6 +1,8 @@
 # REP
 
-REP is a small, offline first strength training PWA. It has no account, server side storage, analytics or runtime dependencies. Training data stays in browser `localStorage` and is included in the JSON backup.
+REP's native iOS application is built with SwiftUI in [`Native`](Native/README.md). It works offline, stores data on the iPhone, and uses only local notifications. Its bundle identifier is `com.rep.workout`.
+
+The original PWA remains in this repository as a fallback and as a way to export existing browser data. Native REP imports its version 1 JSON backups.
 
 ## Run locally
 
@@ -12,7 +14,11 @@ npm start
 
 Then open `http://127.0.0.1:4173`. `npm test` runs the small built in data model checks.
 
-## Install on iPhone
+## Legacy PWA
+
+These instructions are only for the preserved browser version. Native REP does not use Safari or a WebView.
+
+### Install on iPhone
 
 Open the HTTPS app URL in Safari, tap **Share**, choose **Add to Home Screen**, then tap **Add**. Launch REP from the new home screen icon once while online. The service worker caches the complete app shell; subsequent launches and workouts work offline.
 

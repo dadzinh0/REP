@@ -1,0 +1,426 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct REPProgramView: View {
+    @ObservedObject var store: REPStore
+    @State private var showProgramEditor = false
+    @State private var showRenameProgram = false
+    @State private var showProgramImport = false
+    @State private var dayEditor: DayEditorContext?
+    @State private var exerciseEditor: ExerciseEditorContext?
+    @State private var exporting = false
+    @State private var restoring = false
+    @State private var exportDocument = REPBackupDocument(data: Data())
+    @State private var pendingRestore: REPBackup?
+    @State private var deleteProgramConfirmation = false
+
+    private var program: REPProgram? { store.activeProgram }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let program {
+                    Menu {
+                        ForEach(store.backup.programs) { item in
+                            Button {
+                                store.selectProgram(item.id)
+                            } label: {
+                                if item.id == program.id { Label(item.name, systemImage: "checkmark") }
+                                else { Text(item.name) }
+                            }
+                        }
+                        Divider()
+                        Button { showRenameProgram = true } label: { Label("Rename program", systemImage: "pencil") }
+                    } label: {
+                        HStack(spacing: 7) {
+                            Text(program.name).font(.title2.bold()).foregroundStyle(.primary)
+                            Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(REPBrand.red)
+                        }
+                    }
+                    .accessibilityLabel("Select program, current program \(program.name)")
+
+                    HStack(spacing: 10) {
+                        Button { showProgramEditor = true } label: { Label("New program", systemImage: "plus") }
+                        Menu {
+                            Button { showProgramImport = true } label: { Label("Import plain text", systemImage: "text.alignleft") }
+                            Button { beginExport() } label: { Label("Export backup", systemImage: "square.and.arrow.up") }
+                            Button { restoring = true } label: { Label("Restore backup", systemImage: "square.and.arrow.down") }
+                            if store.backup.programs.count > 1 {
+                                Button(role: .destructive) { deleteProgramConfirmation = true } label: { Label("Delete this program", systemImage: "trash") }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle").font(.title3)
+                                .frame(width: 40, height: 38)
+                        }
+                        .accessibilityLabel("Program and backup actions")
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(REPBrand.red)
+
+                    ForEach(program.days) { day in
+                        dayCard(day, program: program)
+                    }
+
+                    Button { dayEditor = DayEditorContext(programID: program.id, day: nil) } label: {
+                        Label("Add day", systemImage: "plus")
+                            .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 13)
+                    }
+                    .buttonStyle(.bordered)
+                } else {
+                    REPEmptyState(title: "Create your program", detail: "Add training days and exercises that fit your routine.")
+                    Button("Create program") { showProgramEditor = true }
+                        .buttonStyle(.borderedProminent).tint(REPBrand.red).frame(maxWidth: .infinity)
+                }
+
+                if let error = store.errorMessage {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote).foregroundStyle(.orange)
+                }
+            }
+            .padding(18)
+            .padding(.bottom, 20)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("Program")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { REPThemeMenu(store: store) } }
+        .sheet(isPresented: $showProgramEditor) {
+            ProgramNameSheet(title: "New program", initialName: "") { name in
+                store.addProgram(name: name, days: [REPDay(name: "Workout A")])
+            }
+        }
+        .sheet(isPresented: $showRenameProgram) {
+            if let program {
+                ProgramNameSheet(title: "Rename program", initialName: program.name) { name in
+                    store.renameProgram(program.id, name: name)
+                }
+            }
+        }
+        .sheet(isPresented: $showProgramImport) {
+            REPProgramImportSheet { imported in store.importProgram(imported) }
+        }
+        .sheet(item: $dayEditor) { context in
+            DayEditorSheet(store: store, context: context)
+        }
+        .sheet(item: $exerciseEditor) { context in
+            ExerciseEditorSheet(store: store, context: context)
+        }
+        .fileExporter(isPresented: $exporting, document: exportDocument, contentType: .json, defaultFilename: backupFilename) { result in
+            if case let .failure(error) = result { store.errorMessage = "Backup export failed: \(error.localizedDescription)" }
+        }
+        .fileImporter(isPresented: $restoring, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
+            do {
+                guard let url = try result.get().first else { return }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                pendingRestore = try REPBackupCodec.decode(Data(contentsOf: url))
+            } catch { store.errorMessage = error.localizedDescription }
+        }
+        .confirmationDialog("Replace all REP data?", isPresented: Binding(
+            get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } }
+        ), titleVisibility: .visible) {
+            Button("Replace current data", role: .destructive) {
+                if let pendingRestore { store.restore(pendingRestore) }
+                pendingRestore = nil
+            }
+            Button("Cancel", role: .cancel) { pendingRestore = nil }
+        } message: {
+            Text("This backup replaces your programs and history on this iPhone.")
+        }
+        .confirmationDialog("Delete this program?", isPresented: $deleteProgramConfirmation, titleVisibility: .visible) {
+            Button("Delete program", role: .destructive) {
+                if let program { store.deleteProgram(program.id) }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Completed workouts remain in History.")
+        }
+    }
+
+    private func dayCard(_ day: REPDay, program: REPProgram) -> some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack {
+                Text(day.name.uppercased()).font(.caption.weight(.bold)).tracking(1)
+                Spacer()
+                Button { dayEditor = DayEditorContext(programID: program.id, day: day) } label: {
+                    Image(systemName: "ellipsis").frame(width: 34, height: 30)
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .accessibilityLabel("Edit \(day.name)")
+            }
+            if day.exercises.isEmpty {
+                Text("No exercises yet").font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                ForEach(day.exercises) { exercise in
+                    Button {
+                        exerciseEditor = ExerciseEditorContext(programID: program.id, dayID: day.id, exercise: exercise)
+                    } label: {
+                        HStack(alignment: .center) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(exercise.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                Text("\(exercise.sets) × \(exercise.reps) · \(exercise.rest)s rest")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "pencil").font(.caption).foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, 5)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Button {
+                exerciseEditor = ExerciseEditorContext(programID: program.id, dayID: day.id, exercise: nil)
+            } label: {
+                Label("Add exercise", systemImage: "plus").font(.subheadline.weight(.medium))
+            }
+            .foregroundStyle(REPBrand.red)
+        }
+        .padding(14)
+        .background(.background, in: RoundedRectangle(cornerRadius: 17))
+        .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(.quaternary, lineWidth: 1))
+    }
+
+    private var backupFilename: String { "rep-backup-\(Date.now.formatted(.iso8601.year().month().day().dateSeparator(.dash)))" }
+
+    private func beginExport() {
+        do {
+            exportDocument = REPBackupDocument(data: try store.backupData())
+            exporting = true
+        } catch { store.errorMessage = error.localizedDescription }
+    }
+}
+
+private struct DayEditorContext: Identifiable {
+    var programID: String
+    var day: REPDay?
+    var id: String { day?.id ?? "new-\(programID)" }
+}
+
+private struct ExerciseEditorContext: Identifiable {
+    var programID: String
+    var dayID: String
+    var exercise: REPExercise?
+    var id: String { exercise?.id ?? "new-\(dayID)" }
+}
+
+private struct ProgramNameSheet: View {
+    let title: String
+    let initialName: String
+    let save: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+
+    init(title: String, initialName: String, save: @escaping (String) -> Void) {
+        self.title = title; self.initialName = initialName; self.save = save
+        _name = State(initialValue: initialName)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Program name", text: $name).textInputAutocapitalization(.words)
+            }
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save(name.trimmingCharacters(in: .whitespacesAndNewlines)); dismiss() }
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+private struct DayEditorSheet: View {
+    @ObservedObject var store: REPStore
+    let context: DayEditorContext
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var confirmDelete = false
+
+    init(store: REPStore, context: DayEditorContext) {
+        self.store = store; self.context = context
+        _name = State(initialValue: context.day?.name ?? "Workout A")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Day name", text: $name).textInputAutocapitalization(.words)
+                if context.day != nil {
+                    Section {
+                        Button("Delete training day", role: .destructive) { confirmDelete = true }
+                    }
+                }
+            }
+            .navigationTitle(context.day == nil ? "Add day" : "Edit day")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if let day = context.day { store.renameDay(programID: context.programID, dayID: day.id, name: clean) }
+                        else { store.addDay(to: context.programID, name: clean) }
+                        dismiss()
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .confirmationDialog("Delete this day?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete day", role: .destructive) {
+                    if let day = context.day { store.deleteDay(programID: context.programID, dayID: day.id) }
+                    dismiss()
+                }
+                Button("Cancel", role: .cancel) { }
+            } message: { Text("Workouts already in History are kept.") }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+private struct ExerciseEditorSheet: View {
+    @ObservedObject var store: REPStore
+    let context: ExerciseEditorContext
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var sets: Int
+    @State private var reps: String
+    @State private var muscle: String
+    @State private var rest: Int
+    @State private var increment: Double
+    @State private var loadType: String
+    @State private var confirmDelete = false
+
+    init(store: REPStore, context: ExerciseEditorContext) {
+        self.store = store; self.context = context
+        let exercise = context.exercise
+        _name = State(initialValue: exercise?.name ?? "")
+        _sets = State(initialValue: exercise?.sets ?? 3)
+        _reps = State(initialValue: exercise?.reps ?? "8–12")
+        _muscle = State(initialValue: exercise?.muscle ?? "Other")
+        _rest = State(initialValue: exercise?.rest ?? 90)
+        _increment = State(initialValue: exercise?.increment ?? 2.5)
+        _loadType = State(initialValue: exercise?.loadType ?? "weighted")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Exercise name", text: $name).textInputAutocapitalization(.words)
+                    Stepper("Working sets · \(sets)", value: $sets, in: 1...30)
+                    TextField("Rep range", text: $reps).textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                Section("Details") {
+                    TextField("Muscle group", text: $muscle).textInputAutocapitalization(.words)
+                    Stepper("Rest · \(rest) sec", value: $rest, in: 0...900, step: 15)
+                    HStack {
+                        Text("Weight increase")
+                        Spacer()
+                        TextField("2.5", value: $increment, format: .number.precision(.fractionLength(0...2)))
+                            .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 80)
+                        Text(store.unit).foregroundStyle(.secondary)
+                    }
+                    Picker("Load", selection: $loadType) {
+                        Text("Weighted").tag("weighted")
+                        Text("Bodyweight").tag("bodyweight")
+                        Text("Assisted").tag("assisted")
+                    }
+                }
+                if context.exercise != nil {
+                    Section {
+                        Button("Delete exercise", role: .destructive) { confirmDelete = true }
+                    }
+                }
+            }
+            .navigationTitle(context.exercise == nil ? "Add exercise" : "Edit exercise")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let exercise = REPExercise(
+                            id: context.exercise?.id ?? UUID().uuidString.lowercased(), name: clean,
+                            sets: sets, reps: reps.trimmingCharacters(in: .whitespacesAndNewlines),
+                            muscle: muscle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Other" : muscle,
+                            rest: rest, kind: rest >= 150 ? "compound" : "isolation",
+                            increment: max(0, increment), loadType: loadType
+                        )
+                        store.saveExercise(exercise, programID: context.programID, dayID: context.dayID)
+                        dismiss()
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || reps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .confirmationDialog("Delete this exercise?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete exercise", role: .destructive) {
+                    if let exercise = context.exercise {
+                        store.deleteExercise(exercise.id, programID: context.programID, dayID: context.dayID)
+                    }
+                    dismiss()
+                }
+                Button("Cancel", role: .cancel) { }
+            } message: { Text("Past workout records are kept in History.") }
+        }
+    }
+}
+
+private struct REPProgramImportSheet: View {
+    let save: (REPProgram) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = "Program: Upper Lower\nDay: Upper\nBench Press | 3 x 6–8 | 150\nRow | 3 x 8–12 | 120\nDay: Lower\nSquat | 3 x 5 | 180"
+    @State private var parseError: String?
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("One exercise per line. Separate the name, sets × reps and rest seconds with |.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                TextEditor(text: $text)
+                    .font(.system(.body, design: .monospaced))
+                    .padding(8)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityLabel("Training program text")
+                if let parseError {
+                    Text(parseError).font(.footnote).foregroundStyle(.red)
+                }
+                Text("Lines starting with Program:, Day: or Workout: set names. Example: Squat | 3 x 5 | 180")
+                    .font(.caption).foregroundStyle(.tertiary)
+            }
+            .padding(16)
+            .navigationTitle("Import text")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Import") {
+                        do { save(try REPProgramTextParser.parse(text)); dismiss() }
+                        catch { parseError = error.localizedDescription }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct REPBackupDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    var data: Data
+
+    init(data: Data) { self.data = data }
+
+    init(configuration: ReadConfiguration) throws {
+        data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}

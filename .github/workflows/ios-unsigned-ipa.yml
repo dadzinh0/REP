@@ -21,6 +21,12 @@ jobs:
       - name: Generate Xcode project
         working-directory: Native
         run: xcodegen generate
+      - name: Test backup compatibility and text import
+        working-directory: Native
+        run: >-
+          xcodebuild test -project REP.xcodeproj -scheme REP -configuration Debug
+          -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5'
+          -derivedDataPath build CODE_SIGNING_ALLOWED=NO
       - name: Build unsigned ARM64 device app
         working-directory: Native
         run: >-

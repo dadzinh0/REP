@@ -1,22 +1,34 @@
-# REP native iOS pipeline check
+# REP for iOS
 
-This is the first native milestone: a minimal SwiftUI launch screen packaged for a physical ARM64 iPhone. It intentionally lives beside the existing PWA; it does not read, change, or migrate browser data.
+REP is a small, offline SwiftUI workout tracker for iOS 18 and later. It has three tabs: Workout, Program, and History. Workout data is stored as JSON in the app's Application Support directory. Rest completion uses local notifications; no account, backend, analytics, or network access is used.
 
-## Build
+## Build and test
 
-The GitHub Actions workflow **Build unsigned iOS IPA** is manual only. It generates an Xcode project, builds for iOS 18+ without a signing identity, packages `Payload/REP.app` into a standard IPA, and keeps the artifact for one day.
+The private repository's **Build unsigned iOS IPA** workflow runs the backup/text-import unit tests on an iOS simulator, builds for ARM64 iPhone hardware, and creates `REP-unsigned-arm64.ipa`. Dispatch it manually from GitHub Actions. The IPA is retained as an Actions artifact for one day. Bundle ID remains `com.rep.workout` for updates.
 
-The IPA is unsigned. On Windows:
+GitHub Actions is protected by the account's $0 budget with usage blocking. macOS work consumes the GitHub Free included compute allowance; the budget blocks paid overage. Do not raise or remove the budget.
 
-1. Install the current iTunes and iCloud releases directly from Apple (not the Microsoft Store), then install AltServer from [AltStore's official Windows guide](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows).
-2. Run AltServer as administrator. Connect the iPhone by USB, unlock it, accept **Trust This Computer**, and select the phone from AltServer's **Install AltStore** menu. Enter your Apple ID in AltServer; AltStore says those credentials are sent to Apple.
-3. On iPhone, trust the Apple ID developer profile under **Settings → General → VPN & Device Management**. Enable **Settings → Privacy & Security → Developer Mode** if prompted.
-4. Download the IPA artifact from the private repository's Actions run. In AltStore Classic, open **My Apps → +**, choose the downloaded IPA in Files, and leave AltServer available on the PC to sign it.
+## Install or update with Sideloadly on Windows
 
-Free sideloaded apps expire after seven days. Keep AltServer running on the same Wi-Fi for background refresh, or connect USB and tap **Refresh All** in AltStore before expiry. The free account is limited to three active sideloaded apps.
+1. Download the latest `REP-unsigned-arm64.ipa` from the successful workflow run (or use the delivered local IPA).
+2. Open Sideloadly, connect and unlock the iPhone, select the device, then drag the IPA into the IPA field.
+3. Sign with the same Apple ID used for the existing REP install. Keep bundle ID `com.rep.workout`; don't uninstall the current app. Start sideloading to overwrite it and retain its local data. Enable automatic refresh if you use that option.
+4. Launch REP. If prompted, enable Developer Mode and trust the developer profile in iOS Settings.
+5. For PWA data, first export the current REP JSON backup from the PWA. In native REP, open **Program → ⋯ → Restore backup**, select the JSON file, and confirm replacement.
 
-## Cost controls
+Free Apple ID signing lasts seven days. Sideloadly can refresh before expiry when the PC and iPhone reconnect by USB or configured Wi-Fi. It also has Apple's three-active-app free signing limit. The same Apple ID and bundle ID are required to overwrite an existing sideloaded copy without deleting its local app data.
 
-Only manual dispatch can start the macOS job. It is limited to one 12-minute job at a time, cancels an older run if restarted, and stores the IPA as a one-day artifact. Avoid repeated dispatches. GitHub Free private-repository Actions include a monthly compute allowance, but macOS uses that allowance faster and excess usage can be billed. To enforce a hard account-level no-overage cap, set the GitHub Actions budget to **$0 with “Stop usage when budget limit is reached” enabled** in the account billing settings before running this workflow. The repository workflow cannot set that account billing switch itself.
+## Plain-text program format
 
-This milestone does not validate installation on the physical iPhone. The current Windows checkout has no Git remote, so the workflow still needs to be pushed to the private GitHub repository and run there before an IPA can be delivered.
+Use `Program:` and `Day:` headings. Each exercise line is `Exercise name | sets x reps | rest seconds`:
+
+```text
+Program: Upper Lower
+Day: Upper
+Bench Press | 3 x 6–8 | 150
+Row | 3 x 8–12 | 120
+Day: Lower
+Squat | 3 x 5 | 180
+```
+
+The original PWA files remain at the repository root as a fallback and as the source of compatible JSON backups. Native REP never reads Safari storage directly; transfer data with the PWA's JSON export and native restore.
