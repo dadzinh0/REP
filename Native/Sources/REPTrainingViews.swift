@@ -49,7 +49,7 @@ struct REPTrainingSettingsView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { store.saveTrainingOptions(options); store.setUnit(unit); dismiss() }.disabled(!options.isValid)
                 }
-                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = false } }
+                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = false }.accessibilityIdentifier("keyboard.done") }
             }
         }
     }

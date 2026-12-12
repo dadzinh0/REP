@@ -194,7 +194,9 @@ final class REPStore: ObservableObject {
               workout.exercises[exerciseIndex].sets.indices.contains(setIndex) else { return }
         let exercise = workout.exercises[exerciseIndex]
         let set = exercise.sets[setIndex]
-        let clearTimer = activeWorkout?.timer?.sourceSetID == set.id
+        let timer = activeWorkout?.timer
+        let number = exercise.sets.prefix(setIndex + 1).filter { !$0.warmup }.count
+        let clearTimer = timer?.sourceSetID == set.id || (timer != nil && timer?.sourceSetID == nil && timer?.exerciseName == exercise.name && timer?.setNumber == number)
         update { data in
             data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].status = .pending
             data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].reps = REPTraining.repRange(exercise.targetReps).map { String($0.lowerBound) } ?? ""
@@ -502,7 +504,7 @@ extension REPStore {
 extension REPStore {
     func setIncrement(exerciseID: String, increment: Double) {
         guard increment.isFinite, (0...100).contains(increment) else { return }
-        update { data in
+        update(debounced: true) { data in
             for p in data.programs.indices {
                 for d in data.programs[p].days.indices {
                     for e in data.programs[p].days[d].exercises.indices where data.programs[p].days[d].exercises[e].id == exerciseID {

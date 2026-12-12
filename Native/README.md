@@ -52,3 +52,9 @@ Energy behavior is retained: finite foreground countdown schedule, Low Power Mod
 ### Release verification
 
 The native suite covers backup compatibility, rep completion guards, countdown schedules, debounced saves, progression, opt-in deloads, warm-up exclusions, finite plate inventories, unit conversion, edits, resume identity and recalculated records/volume. The workflow also verifies the packaged launch screen and `com.rep.workout` bundle identifier. Windows cannot run an interactive iOS simulator; physical iPhone tests remain necessary for rep controls with the keyboard, draft editing, swipe gestures, calculator sheets, VoiceOver/Dynamic Type, chart readability, background/locked-device rest notifications and extended battery behavior.
+
+## Current set interaction
+
+The set circle now shows its actual logged reps. Tap once to log a normal set and start rest. Further taps lower the logged reps to zero; one more tap clears the set. Repetition corrections do not restart rest. The existing −/+ buttons also adjust reps without opening the keyboard, including in history editing. Long-press the circle to clear the set directly. Empty reps still prevent logging; a deliberate numeric zero records a failed attempt. Previous in-range reps carry forward, and increasing the working weight resets the suggested reps to the lower target.
+
+Warm-up, Plates and Progress are direct actions on each exercise card. The tools sheet shows results before customization. Progress exposes the optional global progression/deload switches and the selected exercise's increment. History has a labeled Records & volume entry; resuming switches to Workout after the history sheet closes. Full audit findings, reference links and validation scope are in `UX-AUDIT.md`.

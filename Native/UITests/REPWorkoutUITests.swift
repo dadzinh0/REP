@@ -46,8 +46,16 @@ final class REPWorkoutUITests: XCTestCase {
     }
     private func replace(_ field: XCUIElement, with text: String) {
         reveal(field); field.tap()
-        let old = field.value as? String ?? ""
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + text)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        field.doubleTap()
+        // Native selection is essential: tapping a centered numeric field can place its caret at the start.
+        let selectAllItem = app.menuItems["Select All"]
+        let selectAllButton = app.buttons["Select All"]
+        if selectAllItem.exists { selectAllItem.tap() }
+        else if selectAllButton.exists { selectAllButton.tap() }
+        field.typeText(text)
+        XCTAssertEqual(field.value as? String, text)
+
     }
     private func logged(_ index: Int, _ reps: Int) {
         let button = app.buttons["set.log.bench.\(index)"]
@@ -119,6 +127,14 @@ final class REPWorkoutUITests: XCTestCase {
         XCTAssertEqual(app.switches["progress.enabled"].value as? String, "1")
         XCTAssertTrue(app.staticTexts["progress.reason"].label.contains("12"))
         screenshot("05-iphone11-progression-settings")
+        app.switches["progress.enabled"].tap()
+        XCTAssertEqual(app.switches["progress.enabled"].value as? String, "0")
+        app.switches["progress.enabled"].tap()
+        replace(app.textFields["progress.increment"], with: "1.25")
+        app.buttons["keyboard.done"].tap()
+        app.buttons["tools.done"].tap()
+        reveal(progress); progress.tap()
+        XCTAssertEqual(app.textFields["progress.increment"].value as? String, "1.25")
         app.buttons["tools.done"].tap()
     }
 
@@ -155,8 +171,9 @@ final class REPWorkoutUITests: XCTestCase {
         app.buttons["history.save"].tap()
         XCTAssertTrue(app.buttons["history.insights"].waitForExistence(timeout: 5))
         app.buttons["history.insights"].tap()
-        XCTAssertTrue(app.otherElements["records.weight"].waitForExistence(timeout: 3) || app.staticTexts["70 kg"].exists)
-        XCTAssertTrue(app.staticTexts["70 kg"].exists)
+        let record = app.descendants(matching: .any).matching(identifier: "records.weight").firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        XCTAssertTrue(record.label.contains("70") || (record.value as? String ?? "").contains("70"), record.debugDescription)
         let range = app.segmentedControls["insights.range"]; reveal(range)
         range.buttons["All"].tap()
         screenshot("07-iphone11-records-and-weight-graph")
