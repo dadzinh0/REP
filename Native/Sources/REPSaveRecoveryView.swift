@@ -36,7 +36,8 @@ struct REPSaveRecoveryView: View {
 }
 
 struct RawJSONDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json, .plainText, .data] }
+    static var readableContentTypes: [UTType] { [.data, .json, .plainText] }
+    static var writableContentTypes: [UTType] { [.json] }
     let data: Data
     init(data: Data) { self.data = data }
     init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
