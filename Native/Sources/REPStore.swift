@@ -231,7 +231,7 @@ final class REPStore: ObservableObject {
         let set = exercise.sets[setIndex]
         let timer = activeWorkout?.timer
         let number = exercise.sets.prefix(setIndex + 1).filter { !$0.warmup }.count
-        let clearTimer = timer?.sourceSetID == set.id || (timer != nil && timer?.sourceSetID == nil && timer?.exerciseName == exercise.name && timer?.setNumber == number)
+        let clearTimer = timer?.sourceSetID == set.id || (timer != nil && timer?.sourceSetID == nil && !set.warmup && timer?.exerciseName == exercise.name && timer?.setNumber == number)
         update { data in
             data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].status = .pending
             if clearTimer { data.activeWorkout?.timer = nil }
@@ -256,7 +256,7 @@ final class REPStore: ObservableObject {
         let exercise = workout.exercises[exerciseIndex]
         let set = exercise.sets[setIndex]
         let number = exercise.sets.prefix(setIndex + 1).filter { !$0.warmup }.count
-        let ownsTimer = workout.timer?.sourceSetID == set.id || (workout.timer != nil && workout.timer?.sourceSetID == nil && workout.timer?.exerciseName == exercise.name && workout.timer?.setNumber == number)
+        let ownsTimer = workout.timer?.sourceSetID == set.id || (workout.timer != nil && workout.timer?.sourceSetID == nil && !set.warmup && workout.timer?.exerciseName == exercise.name && workout.timer?.setNumber == number)
         update { data in
             guard var workout = data.activeWorkout,
                   workout.exercises.indices.contains(exerciseIndex),

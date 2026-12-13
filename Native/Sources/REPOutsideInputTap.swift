@@ -41,7 +41,7 @@ struct REPOutsideInputTap: UIViewRepresentable {
             guard enabled else { return false }
             var candidate = touch.view
             while let view = candidate {
-                if view is UITextField || view is UITextView || view is UIControl { return false }
+                if view is UITextField || view is UITextView || view is UIControl || view.accessibilityTraits.contains(.button) { return false }
                 candidate = view.superview
             }
             return true

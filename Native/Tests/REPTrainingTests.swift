@@ -24,6 +24,10 @@ final class REPTrainingTests: XCTestCase {
         XCTAssertEqual(cleared.id, id); XCTAssertEqual(cleared.weight, "7.5"); XCTAssertEqual(cleared.reps, "9")
         XCTAssertEqual(cleared.status, .pending); XCTAssertNil(store.activeWorkout!.timer)
         XCTAssertEqual(store.activeWorkout!.exercises[0].sets.filter(\.isLogged).count, 0)
+        var volume = REPVolume()
+        for set in store.activeWorkout!.exercises[0].sets { volume.add(set, unit: "kg", displayUnit: "kg", weighted: true) }
+        XCTAssertEqual(volume.sets, 0); XCTAssertEqual(volume.reps, 0); XCTAssertEqual(volume.load, 0)
+        XCTAssertFalse(REPTraining.reachedUpper(store.activeWorkout!.exercises[0], planned: 2, target: "6–8"))
         let decoded = try REPBackupCodec.decode(store.backupData())
         XCTAssertEqual(decoded.activeWorkout?.exercises[0].sets[0].status, .pending)
         store.toggleSet(exerciseIndex: 0, setIndex: 0)
@@ -42,6 +46,27 @@ final class REPTrainingTests: XCTestCase {
         XCTAssertTrue(store.activeWorkout!.exercises[0].sets.isEmpty)
         XCTAssertEqual(store.activeWorkout!.exercises[0].targetSets, 0)
         XCTAssertEqual(store.activeProgram!.days[0].exercises[0].sets, 2)
+    }
+    @MainActor func testLegacyTimerOwnershipSurvivesRenumberingAndWarmupRemoval() {
+        let store = makeStore(); store.startWorkout(day: store.activeProgram!.days[0])
+        let secondID = store.activeWorkout!.exercises[0].sets[1].id
+        store.update { data in data.activeWorkout?.timer = REPRestTimer(exerciseName: "Squat", setNumber: 2, duration: 90, endAt: 123456789, paused: true, remainingMs: 90000) }
+        store.removeSet(exerciseIndex: 0, setIndex: 0)
+        XCTAssertEqual(store.activeWorkout!.timer?.sourceSetID, secondID)
+        XCTAssertEqual(store.activeWorkout!.timer?.remainingMs, 90000)
+        store.removeSet(exerciseIndex: 0, setIndex: 0)
+        XCTAssertNil(store.activeWorkout!.timer)
+        store.discardWorkout(); store.startWorkout(day: store.activeProgram!.days[0])
+        store.update { data in
+            data.activeWorkout?.exercises[0].sets.insert(REPSet(weight: "20", reps: "5", status: .completed, warmup: true), at: 1)
+            data.activeWorkout?.timer = REPRestTimer(exerciseName: "Squat", setNumber: 1, duration: 90, endAt: 123456789, paused: true, remainingMs: 90000)
+        }
+        store.clearSet(exerciseIndex: 0, setIndex: 1)
+        XCTAssertNotNil(store.activeWorkout!.timer)
+        store.removeSet(exerciseIndex: 0, setIndex: 1)
+        XCTAssertNotNil(store.activeWorkout!.timer)
+        XCTAssertEqual(store.activeWorkout!.exercises[0].targetSets, 2)
+        XCTAssertEqual(store.activeWorkout!.timer?.sourceSetID, store.activeWorkout!.exercises[0].sets[0].id)
     }
     @MainActor func testRapidAdjustmentsKeepExactValuesAndDoNotLogSets() {
         let store = makeStore(); store.startWorkout(day: store.activeProgram!.days[0])

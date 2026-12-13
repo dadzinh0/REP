@@ -70,6 +70,8 @@ final class REPWorkoutUITests: XCTestCase {
         launch(); start()
         app.buttons["set.log.bench.0"].tap(); allowNotifications()
         logged(0, 10)
+        app.textFields["set.weight.bench.0"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         app.buttons["set.log.bench.0"].press(forDuration: 1.1)
         menuAction("Clear set")
         XCTAssertEqual(app.buttons["set.log.bench.0"].value as? String, "Not logged")
@@ -98,13 +100,14 @@ final class REPWorkoutUITests: XCTestCase {
         XCTAssertFalse(app.buttons["set.log.bench.3"].exists)
         XCTAssertEqual(app.staticTexts["workout.progress"].label, "0 of 3 sets")
         let row = app.cells.containing(.button, identifier: "set.log.bench.2").firstMatch
-        let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+        let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
         from.press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
         menuAction("Delete")
         XCTAssertEqual(app.staticTexts["workout.progress"].label, "0 of 2 sets")
         app.buttons["set.log.bench.0"].tap(); allowNotifications()
         let loggedRow = app.cells.containing(.button, identifier: "set.log.bench.0").firstMatch
-        loggedRow.swipeLeft(); menuAction("Delete")
+        loggedRow.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).press(forDuration: 0.05, thenDragTo: loggedRow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        menuAction("Delete")
         XCTAssertTrue(app.buttons["set.confirmDelete"].waitForExistence(timeout: 3))
         app.buttons["Cancel"].tap(); logged(0, 10)
         XCTAssertTrue(app.buttons["timer.pause"].exists)
@@ -195,7 +198,7 @@ final class REPWorkoutUITests: XCTestCase {
         XCTAssertFalse(app.keyboards.firstMatch.exists)
         app.textFields["set.weight.bench.0"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.exists)
-        let scroll = app.scrollViews.firstMatch
+        let scroll = app.collectionViews.firstMatch
         let dragStart = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
         let dragEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
         dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
