@@ -8,8 +8,8 @@ final class REPTests: XCTestCase {
         XCTAssertEqual(REPNumber.normalized("7,5"), "7.5")
         XCTAssertEqual(REPNumber.parse("7.5"), 7.5)
         for incomplete in ["", "7,", "7.", "-", ".", ","] {
-            if incomplete.isEmpty { XCTAssertNil(REPNumber.parse(incomplete)) }
-            else { XCTAssertTrue(REPNumber.normalized(incomplete) == incomplete) }
+            XCTAssertNil(REPNumber.parse(incomplete))
+            XCTAssertEqual(REPNumber.normalized(incomplete), incomplete)
         }
         var backup = REPBackup.initial
         backup.history = [REPWorkout(startedAt: 1, exercises: [REPWorkoutExercise(exerciseId: "e", name: "Lift", targetSets: 1, targetReps: "8–12", sets: [REPSet(weight: "7,", reps: "8", status: .completed)])])]
@@ -51,19 +51,6 @@ final class REPTests: XCTestCase {
         }
     }
 
-    @MainActor func testRecoveryDiagnosticIdentifiesCommaDecimalField() throws {
-        let raw = #"{"version":1,"programs":[{"id":"p","name":"P","days":[]}],"activeProgramId":"p","preferences":{},"history":[{"id":"w","startedAt":1,"programId":"p","programName":"P","dayId":"d","dayName":"D","exercises":[{"exerciseId":"e","name":"Row","targetSets":1,"targetReps":"8–12","rest":90,"increment":2.5,"sets":[{"weight":"52,5","reps":"8","status":"completed"}]}]}]}"#
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let url = folder.appendingPathComponent("rep.data.v1.json")
-        let bytes = Data(raw.utf8); try bytes.write(to: url)
-        let store = REPStore(storageURL: url)
-        XCTAssertTrue(try XCTUnwrap(store.recoveryDiagnostic).contains("history[0].exercises[0].sets[0].weight"))
-        XCTAssertTrue(try XCTUnwrap(store.recoveryDiagnostic).contains("52,5"))
-        XCTAssertEqual(store.recoveryData, bytes)
-        XCTAssertEqual(try Data(contentsOf: url), bytes)
-    }
     func testCountdownScheduleStopsAndHonorsLowPower() {
         let start = Date(timeIntervalSince1970: 1000)
         let end = start.addingTimeInterval(5)

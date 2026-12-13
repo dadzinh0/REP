@@ -3,6 +3,7 @@ import Foundation
 enum REPNumber {
     static func parse(_ text: String) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.hasSuffix(","), !trimmed.hasSuffix("."), trimmed != "-", trimmed != "+" else { return nil }
         guard !trimmed.contains("."), trimmed.filter({ $0 == "," }).count <= 1 else {
             return Double(trimmed).flatMap { $0.isFinite ? $0 : nil }
         }
