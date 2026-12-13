@@ -7,6 +7,8 @@ struct REPWorkoutView: View {
     @State private var toolExercise: REPToolContext?
     @State private var deloadExercise: REPWorkoutExercise?
     @State private var deloadWeight = 0.0
+    @State private var hapticTick = 0
+    @State private var pendingDeleteID: String?
     @State private var confirmFinish = false
     @State private var confirmDiscard = false
 
@@ -27,6 +29,14 @@ struct REPWorkoutView: View {
             }
             Button("Keep current weight", role: .cancel) { deloadExercise = nil }
         } message: { Text("Only remaining working sets change. Completed sets and history are kept.") }
+        .sensoryFeedback(.selection, trigger: hapticTick)
+        .confirmationDialog("Delete logged set?", isPresented: Binding(get: { pendingDeleteID != nil }, set: { if !$0 { pendingDeleteID = nil } }), titleVisibility: .visible) {
+            Button("Delete logged set", role: .destructive) {
+                if let id = pendingDeleteID { removeSet(id) }
+                pendingDeleteID = nil
+            }.accessibilityIdentifier("set.confirmDelete")
+            Button("Cancel", role: .cancel) { pendingDeleteID = nil }
+        } message: { Text("This removes the recorded set from today’s workout only.") }
         .onChange(of: focusedField) { _, _ in store.flushPendingSave() }
         .navigationTitle("Workout")
         .navigationBarTitleDisplayMode(.inline)
@@ -104,8 +114,7 @@ struct REPWorkoutView: View {
     }
 
     private func activeWorkout(_ workout: REPWorkout) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+        List {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(workout.dayName).font(.title2.bold()).onTapGesture { focusedField = nil }.accessibilityIdentifier("workout.heading")
                     Text(workout.programName + " · " + repDate(workout.startedAt))
@@ -136,13 +145,15 @@ struct REPWorkoutView: View {
                     Text("Finish workout").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 15)
                 }
                 .buttonStyle(.borderedProminent).tint(REPBrand.red)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
         }
+        .buttonStyle(.plain)
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(10)
+        .contentMargins(.horizontal, 12, for: .scrollContent)
+        .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .background(Color(uiColor: .systemGroupedBackground))
-        .background(REPOutsideInputTap { focusedField = nil })
+        .background(REPOutsideInputTap(enabled: focusedField != nil) { focusedField = nil })
 
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let timer = workout.timer { restTimer(timer).padding(.horizontal, 12).padding(.vertical, 6).background(.regularMaterial) }
@@ -151,7 +162,8 @@ struct REPWorkoutView: View {
 
     private func exerciseCard(_ exercise: REPWorkoutExercise, index: Int) -> some View {
         let previous = store.previous(for: exercise.exerciseId)
-        return VStack(alignment: .leading, spacing: 8) {
+        return Section {
+            VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(exercise.name).font(.headline)
@@ -178,22 +190,24 @@ struct REPWorkoutView: View {
                 Text(store.progressionSummary(for: exercise)).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("exercise.progression." + exercise.exerciseId)
             }
             HStack(spacing: 7) {
-                Text("SET").frame(width: 28)
+                Text("SET").frame(width: 20)
                 Text(store.unit.uppercased()).frame(maxWidth: .infinity)
-                Text("REPS").frame(width: 108)
+                Text("REPS").frame(width: 128)
                 Text("DONE").frame(width: 44)
             }
             .font(.system(size: 9, weight: .bold, design: .rounded)).tracking(0.8).foregroundStyle(.tertiary)
 
-            ForEach(exercise.sets.indices, id: \.self) { setIndex in
-                let set = exercise.sets[setIndex]
-                HStack(spacing: 7) {
+            }
+            .listRowSeparator(.hidden)
+            ForEach(exercise.sets) { set in
+                let setIndex = exercise.sets.firstIndex(where: { $0.id == set.id }) ?? 0
+                HStack(spacing: 2) {
                     Text(set.warmup ? "W" : "\(exercise.sets.prefix(setIndex + 1).filter { !$0.warmup }.count)")
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .foregroundStyle(set.status == .completed ? REPBrand.red : .secondary)
-                        .frame(width: 28)
-                    Button { store.adjustWeight(exerciseIndex: index, setIndex: setIndex, direction: -1) } label: {
-                        Image(systemName: "minus").font(.caption.bold()).frame(width: 28, height: 44)
+                        .frame(width: 20)
+                    Button { hapticTick &+= 1; store.adjustWeight(exerciseIndex: index, setIndex: setIndex, direction: -1) } label: {
+                        Image(systemName: "minus").font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel("Decrease weight for set \(setIndex + 1)").accessibilityIdentifier("set.weightMinus." + exercise.exerciseId + ".\(setIndex)").disabled(store.equipment(for: exercise) == .bodyweight)
                     TextField("—", text: setBinding(exerciseIndex: index, setIndex: setIndex, field: .weight))
                         .accessibilityIdentifier("set.weight." + exercise.exerciseId + ".\(setIndex)")
@@ -203,12 +217,12 @@ struct REPWorkoutView: View {
                         .font(.body.monospacedDigit())
                         .padding(.vertical, 9)
                         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 9))
-                    Button { store.adjustWeight(exerciseIndex: index, setIndex: setIndex, direction: 1) } label: {
-                        Image(systemName: "plus").font(.caption.bold()).frame(width: 28, height: 44)
+                    Button { hapticTick &+= 1; store.adjustWeight(exerciseIndex: index, setIndex: setIndex, direction: 1) } label: {
+                        Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel("Increase weight for set \(setIndex + 1)").accessibilityIdentifier("set.weightPlus." + exercise.exerciseId + ".\(setIndex)").disabled(store.equipment(for: exercise) == .bodyweight)
                     HStack(spacing: 0) {
-                        Button { store.adjustReps(exerciseIndex: index, setIndex: setIndex, by: -1) } label: {
-                            Image(systemName: "minus").font(.caption.bold()).frame(width: 32, height: 44)
+                        Button { hapticTick &+= 1; store.adjustReps(exerciseIndex: index, setIndex: setIndex, by: -1) } label: {
+                            Image(systemName: "minus").font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityLabel("Decrease reps for set \(setIndex + 1)").accessibilityIdentifier("set.minus." + exercise.exerciseId + ".\(setIndex)")
                     TextField("\(exercise.targetReps)", text: setBinding(exerciseIndex: index, setIndex: setIndex, field: .reps))
                         .accessibilityIdentifier("set.reps." + exercise.exerciseId + ".\(setIndex)")
@@ -219,10 +233,10 @@ struct REPWorkoutView: View {
                         .frame(width: 40)
                         .padding(.vertical, 9)
                         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 9))
-                        Button { store.adjustReps(exerciseIndex: index, setIndex: setIndex, by: 1) } label: {
-                            Image(systemName: "plus").font(.caption.bold()).frame(width: 32, height: 44)
+                        Button { hapticTick &+= 1; store.adjustReps(exerciseIndex: index, setIndex: setIndex, by: 1) } label: {
+                            Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityLabel("Increase reps for set \(setIndex + 1)").accessibilityIdentifier("set.plus." + exercise.exerciseId + ".\(setIndex)")
-                    }.frame(width: 108)
+                    }.frame(width: 128)
                     Button { store.toggleSet(exerciseIndex: index, setIndex: setIndex) } label: {
                         Text(set.isLogged ? set.reps : "○")
                             .font(.system(size: 17, weight: .bold))
@@ -236,14 +250,24 @@ struct REPWorkoutView: View {
                     .accessibilityLabel(set.isLogged ? "Set \(setIndex + 1), \(set.reps) reps. Tap to reduce reps." : "Log set \(setIndex + 1), \(set.reps) reps")
                     .accessibilityValue(set.isLogged ? "Logged " + set.reps : "Not logged")
                     .accessibilityIdentifier("set.log." + exercise.exerciseId + ".\(setIndex)")
-                    .contextMenu { Button("Clear set") { store.clearSet(exerciseIndex: index, setIndex: setIndex) } }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("set.row." + exercise.exerciseId + ".\(setIndex)")
+                .listRowSeparator(.hidden)
+                .swipeActions(edge: .trailing, allowsFullSwipe: !set.isLogged) {
+                    Button("Delete", role: set.isLogged ? nil : .destructive) { requestDelete(set.id) }.tint(.red).accessibilityIdentifier("set.swipeDelete")
+                }
+                .contextMenu {
+                    Button("Clear set") { clearSet(set.id) }.accessibilityIdentifier("set.clear")
+                    Button("Delete set", role: .destructive) { requestDelete(set.id) }.accessibilityIdentifier("set.delete")
                 }
             }
 
+            VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Button { store.addSet(exerciseIndex: index) } label: {
-                    Label("Add set", systemImage: "plus").font(.subheadline.weight(.medium))
-                }
+                    Label("Add set", systemImage: "plus").font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                }.accessibilityIdentifier("set.add." + exercise.exerciseId)
                 Spacer()
                 Text("\(exercise.rest)s rest").font(.caption).foregroundStyle(.secondary)
             }
@@ -263,10 +287,33 @@ struct REPWorkoutView: View {
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             }.font(.caption.weight(.semibold)).buttonStyle(.plain).foregroundStyle(REPBrand.red)
+            }
+            .listRowSeparator(.hidden)
         }
-        .padding(12)
-        .background(.background, in: RoundedRectangle(cornerRadius: 17))
-        .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(.quaternary, lineWidth: 1))
+        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+    }
+
+    private func location(_ id: String) -> (Int, Int)? {
+        guard let workout = store.activeWorkout else { return nil }
+        for e in workout.exercises.indices {
+            if let s = workout.exercises[e].sets.firstIndex(where: { $0.id == id }) { return (e, s) }
+        }
+        return nil
+    }
+    private func clearSet(_ id: String) {
+        guard let (e, s) = location(id) else { return }
+        focusedField = nil
+        store.clearSet(exerciseIndex: e, setIndex: s)
+    }
+    private func requestDelete(_ id: String) {
+        guard let (e, s) = location(id), let workout = store.activeWorkout else { return }
+        focusedField = nil
+        if workout.exercises[e].sets[s].isLogged { pendingDeleteID = id }
+        else { removeSet(id) }
+    }
+    private func removeSet(_ id: String) {
+        guard let (e, s) = location(id) else { return }
+        store.removeSet(exerciseIndex: e, setIndex: s)
     }
 
     private enum SetField: Equatable { case weight, reps }
@@ -310,8 +357,8 @@ private struct REPRestTimerView: View {
                     Text(remaining == 0 ? "Rest complete" : timer.paused ? "Paused" : "Rest").accessibilityIdentifier("timer.state")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button("−30") { store.adjustRest(by: -30) }.accessibilityIdentifier("timer.minus").disabled(remaining == 0)
-                    Button("+30") { store.adjustRest(by: 30) }.accessibilityIdentifier("timer.plus")
+                    Button { store.adjustRest(by: -30) } label: { Text("−30").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.accessibilityIdentifier("timer.minus").disabled(remaining == 0)
+                    Button { store.adjustRest(by: 30) } label: { Text("+30").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.accessibilityIdentifier("timer.plus")
                     if remaining > 0 {
                         Button(timer.paused ? "Resume" : "Pause") { store.toggleRestPause() }.accessibilityIdentifier("timer.pause")
                     }

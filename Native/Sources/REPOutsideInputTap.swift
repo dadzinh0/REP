@@ -3,6 +3,7 @@ import UIKit
 
 // Observe outside taps without competing with text selection, scrolling, or SwiftUI button gestures.
 struct REPOutsideInputTap: UIViewRepresentable {
+    var enabled = true
     let dismiss: () -> Void
     func makeCoordinator() -> Coordinator { Coordinator(dismiss: dismiss) }
     func makeUIView(context: Context) -> ObserverView {
@@ -11,13 +12,14 @@ struct REPOutsideInputTap: UIViewRepresentable {
         view.windowChanged = { [weak coordinator = context.coordinator] window in coordinator?.attach(to: window) }
         return view
     }
-    func updateUIView(_ view: ObserverView, context: Context) { context.coordinator.dismiss = dismiss }
+    func updateUIView(_ view: ObserverView, context: Context) { context.coordinator.dismiss = dismiss; context.coordinator.enabled = enabled }
     static func dismantleUIView(_ view: ObserverView, coordinator: Coordinator) { coordinator.attach(to: nil) }
     final class ObserverView: UIView {
         var windowChanged: ((UIWindow?) -> Void)?
         override func didMoveToWindow() { super.didMoveToWindow(); windowChanged?(window) }
     }
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var enabled = false
         var dismiss: () -> Void
         private weak var observedWindow: UIWindow?
         private lazy var tap: UITapGestureRecognizer = {
@@ -36,6 +38,7 @@ struct REPOutsideInputTap: UIViewRepresentable {
         }
         @objc private func outsideTap() { dismiss() }
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard enabled else { return false }
             var candidate = touch.view
             while let view = candidate {
                 if view is UITextField || view is UITextView || view is UIControl { return false }

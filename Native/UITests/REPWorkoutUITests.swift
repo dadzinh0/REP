@@ -62,6 +62,84 @@ final class REPWorkoutUITests: XCTestCase {
         XCTAssertEqual(button.value as? String, "Logged \(reps)")
     }
 
+    private func menuAction(_ name: String) {
+        let button = app.buttons[name]
+        XCTAssertTrue(button.waitForExistence(timeout: 3)); button.tap()
+    }
+    func testActualContextMenuClearsAndRelogsWithoutLosingValues() {
+        launch(); start()
+        app.buttons["set.log.bench.0"].tap(); allowNotifications()
+        logged(0, 10)
+        app.buttons["set.log.bench.0"].press(forDuration: 1.1)
+        menuAction("Clear set")
+        XCTAssertEqual(app.buttons["set.log.bench.0"].value as? String, "Not logged")
+        XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "50")
+        XCTAssertEqual(app.textFields["set.reps.bench.0"].value as? String, "10")
+        XCTAssertEqual(app.staticTexts["workout.progress"].label, "0 of 3 sets")
+        XCTAssertFalse(app.buttons["timer.pause"].exists)
+        app.terminate(); launch(keep: true)
+        XCTAssertEqual(app.buttons["set.log.bench.0"].value as? String, "Not logged")
+        app.buttons["set.log.bench.0"].tap(); logged(0, 10)
+        XCTAssertTrue(app.buttons["timer.pause"].exists)
+        app.buttons["set.log.bench.1"].tap()
+        app.buttons["timer.pause"].tap()
+        let countdown = app.staticTexts["timer.countdown"].label
+        app.buttons["set.log.bench.0"].press(forDuration: 1.1); menuAction("Clear set")
+        XCTAssertEqual(app.staticTexts["timer.countdown"].label, countdown)
+        XCTAssertEqual(app.staticTexts["timer.state"].label, "Paused")
+        screenshot("v231-clear-context-menu")
+    }
+    func testActualSwipeAndContextDeletionProtectLoggedSets() {
+        launch(); start()
+        let add = app.buttons["set.add.bench"]; reveal(add); add.tap()
+        XCTAssertEqual(app.staticTexts["workout.progress"].label, "0 of 4 sets")
+        let last = app.buttons["set.log.bench.3"]; reveal(last)
+        last.press(forDuration: 1.1); menuAction("Delete set")
+        XCTAssertFalse(app.buttons["set.log.bench.3"].exists)
+        XCTAssertEqual(app.staticTexts["workout.progress"].label, "0 of 3 sets")
+        let row = app.cells.containing(.button, identifier: "set.log.bench.2").firstMatch
+        let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        menuAction("Delete")
+        XCTAssertEqual(app.staticTexts["workout.progress"].label, "0 of 2 sets")
+        app.buttons["set.log.bench.0"].tap(); allowNotifications()
+        let loggedRow = app.cells.containing(.button, identifier: "set.log.bench.0").firstMatch
+        loggedRow.swipeLeft(); menuAction("Delete")
+        XCTAssertTrue(app.buttons["set.confirmDelete"].waitForExistence(timeout: 3))
+        app.buttons["Cancel"].tap(); logged(0, 10)
+        XCTAssertTrue(app.buttons["timer.pause"].exists)
+        app.buttons["set.log.bench.0"].press(forDuration: 1.1); menuAction("Delete set")
+        app.buttons["set.confirmDelete"].tap()
+        XCTAssertEqual(app.staticTexts["workout.progress"].label, "0 of 1 sets")
+        XCTAssertFalse(app.buttons["timer.pause"].exists)
+        app.terminate(); launch(keep: true)
+        XCTAssertEqual(app.staticTexts["workout.progress"].label, "0 of 1 sets")
+        XCTAssertFalse(app.buttons["set.log.bench.1"].exists)
+        screenshot("v231-delete-set")
+    }
+    func testAdjustmentTouchTargetsAndRapidEdgeTaps() {
+        launch(); start()
+        let identifiers = ["set.weightMinus.bench.0", "set.weightPlus.bench.0", "set.minus.bench.0", "set.plus.bench.0"]
+        for id in identifiers {
+            let control = app.buttons[id]
+            XCTAssertGreaterThanOrEqual(control.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(control.frame.height, 44)
+            XCTAssertTrue(control.isHittable)
+        }
+        let weightPlus = app.buttons["set.weightPlus.bench.0"]
+        weightPlus.tap(withNumberOfTaps: 4, numberOfTouches: 1)
+        XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "60")
+        let repsPlus = app.buttons["set.plus.bench.0"]
+        for _ in 0..<4 { repsPlus.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.1)).tap() }
+        XCTAssertEqual(app.textFields["set.reps.bench.0"].value as? String, "14")
+        for _ in 0..<4 { app.buttons["set.minus.bench.0"].coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.9)).tap() }
+        XCTAssertEqual(app.textFields["set.reps.bench.0"].value as? String, "10")
+        XCTAssertEqual(app.buttons["set.log.bench.0"].value as? String, "Not logged")
+        XCTAssertEqual(app.keyboards.count, 0)
+        app.terminate(); launch(keep: true)
+        XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "60")
+        screenshot("v231-touch-targets")
+    }
     func testQuickWeightControlsPreserveLoggingTimerAndRelaunch() {
         launch(); start()
         let weight = app.textFields["set.weight.bench.0"]

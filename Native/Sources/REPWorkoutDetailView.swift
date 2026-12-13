@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct REPWorkoutDetailView: View {
+    @State private var controlFeedback = 0
     @ObservedObject var store: REPStore
     @State private var workout: REPWorkout
     private let original: REPWorkout
@@ -43,6 +44,7 @@ struct REPWorkoutDetailView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .sensoryFeedback(.selection, trigger: controlFeedback)
             .navigationTitle(workout.dayName).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -85,10 +87,10 @@ struct REPWorkoutDetailView: View {
                         .focused($field, equals: "w-\(e)-\(s)")
                     Text(unit).font(.caption).foregroundStyle(.secondary)
                     Text("×")
-                    Button { adjustReps(e, s, -1) } label: { Image(systemName: "minus").frame(width: 32, height: 44) }.buttonStyle(.borderless).accessibilityLabel("Decrease recorded reps").accessibilityIdentifier("history.minus.\(e).\(s)")
+                    Button { controlFeedback &+= 1; adjustReps(e, s, -1) } label: { Image(systemName: "minus").font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel("Decrease recorded reps").accessibilityIdentifier("history.minus.\(e).\(s)")
                     TextField("Reps", text: $workout.exercises[e].sets[s].reps).keyboardType(.numberPad).accessibilityIdentifier("history.reps.\(e).\(s)")
                         .focused($field, equals: "r-\(e)-\(s)").frame(width: 36)
-                    Button { adjustReps(e, s, 1) } label: { Image(systemName: "plus").frame(width: 32, height: 44) }.buttonStyle(.borderless).accessibilityLabel("Increase recorded reps").accessibilityIdentifier("history.plus.\(e).\(s)")
+                    Button { controlFeedback &+= 1; adjustReps(e, s, 1) } label: { Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel("Increase recorded reps").accessibilityIdentifier("history.plus.\(e).\(s)")
                 }.monospacedDigit()
                 HStack {
                     Toggle("Warm-up", isOn: $workout.exercises[e].sets[s].warmup).font(.caption)

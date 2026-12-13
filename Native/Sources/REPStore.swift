@@ -234,7 +234,6 @@ final class REPStore: ObservableObject {
         let clearTimer = timer?.sourceSetID == set.id || (timer != nil && timer?.sourceSetID == nil && timer?.exerciseName == exercise.name && timer?.setNumber == number)
         update { data in
             data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].status = .pending
-            data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].reps = REPTraining.repRange(exercise.targetReps).map { String($0.lowerBound) } ?? ""
             if clearTimer { data.activeWorkout?.timer = nil }
         }
         if clearTimer { cancelNotification() }
@@ -253,17 +252,29 @@ final class REPStore: ObservableObject {
     }
 
     func removeSet(exerciseIndex: Int, setIndex: Int) {
+        guard let workout = activeWorkout, workout.exercises.indices.contains(exerciseIndex), workout.exercises[exerciseIndex].sets.indices.contains(setIndex) else { return }
+        let exercise = workout.exercises[exerciseIndex]
+        let set = exercise.sets[setIndex]
+        let number = exercise.sets.prefix(setIndex + 1).filter { !$0.warmup }.count
+        let ownsTimer = workout.timer?.sourceSetID == set.id || (workout.timer != nil && workout.timer?.sourceSetID == nil && workout.timer?.exerciseName == exercise.name && workout.timer?.setNumber == number)
         update { data in
             guard var workout = data.activeWorkout,
                   workout.exercises.indices.contains(exerciseIndex),
                   workout.exercises[exerciseIndex].sets.indices.contains(setIndex) else { return }
+            if !ownsTimer, workout.timer?.sourceSetID == nil, workout.timer?.exerciseName == exercise.name,
+               let number = workout.timer?.setNumber, number > 0 {
+                let working = exercise.sets.filter { !$0.warmup }
+                if working.indices.contains(number - 1) { workout.timer?.sourceSetID = working[number - 1].id }
+            }
             let wasWorking = !workout.exercises[exerciseIndex].sets[setIndex].warmup
             workout.exercises[exerciseIndex].sets.remove(at: setIndex)
             if wasWorking {
                 workout.exercises[exerciseIndex].targetSets = max(0, workout.exercises[exerciseIndex].targetSets - 1)
             }
+            if ownsTimer { workout.timer = nil }
             data.activeWorkout = workout
         }
+        if ownsTimer { cancelNotification() }
     }
 
     func adjustRest(by seconds: Int) {

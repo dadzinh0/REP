@@ -66,7 +66,7 @@ struct REPWarmupSettings: View {
                     .keyboardType(.decimalPad).focused(focus).frame(width: 45)
                 Text("%").foregroundStyle(.secondary)
                 Stepper("\(options.warmupReps[index]) reps", value: $options.warmupReps[index], in: 1...30)
-                Button { options.warmupPercentages.remove(at: index); options.warmupReps.remove(at: index) } label: { Image(systemName: "minus.circle") }
+                Button { options.warmupPercentages.remove(at: index); options.warmupReps.remove(at: index) } label: { Image(systemName: "minus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(.borderless).accessibilityLabel("Remove warm-up stage \(index + 1)")
             }
         }
@@ -102,7 +102,7 @@ struct REPPlateSettings: View {
                 TextField("Plate", value: plates[index].weight, format: .number).keyboardType(.decimalPad).focused(focus).frame(width: 55)
                 Text(unit).foregroundStyle(.secondary)
                 Stepper("\(plates.wrappedValue[index].pairs) pairs", value: plates[index].pairs, in: 0...20)
-                Button { plates.wrappedValue.remove(at: index) } label: { Image(systemName: "minus.circle") }
+                Button { plates.wrappedValue.remove(at: index) } label: { Image(systemName: "minus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(.borderless).accessibilityLabel("Remove plate size")
             }
         }
@@ -124,6 +124,7 @@ struct REPExerciseToolsView: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var editing: Bool
     @State private var weight: Double
+    @State private var controlFeedback = 0
     @State private var availableText: String = ""
     @State private var increment: Double
     @State private var options: REPTrainingOptions
@@ -168,11 +169,11 @@ struct REPExerciseToolsView: View {
                 if tool != "progress" {
                     Section("Working weight") {
                         HStack {
-                            Button { weight = REPEquipment.adjustedWeight(weight, direction: -1, increment: increment, available: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) }); editing = false } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless).accessibilityLabel("Decrease working weight")
+                            Button { controlFeedback &+= 1; weight = REPEquipment.adjustedWeight(weight, direction: -1, increment: increment, available: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) }); editing = false } label: { Image(systemName: "minus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel("Decrease working weight")
                             TextField("Weight", value: $weight, format: .number).keyboardType(.decimalPad).focused($editing)
                                 .multilineTextAlignment(.center).accessibilityIdentifier("tools.weight")
                             Text(store.unit).foregroundStyle(.secondary)
-                            Button { weight = REPEquipment.adjustedWeight(weight, direction: 1, increment: increment, available: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) }); editing = false } label: { Image(systemName: "plus.circle") }.buttonStyle(.borderless).accessibilityLabel("Increase working weight")
+                            Button { controlFeedback &+= 1; weight = REPEquipment.adjustedWeight(weight, direction: 1, increment: increment, available: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) }); editing = false } label: { Image(systemName: "plus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel("Increase working weight")
                         }
                         if tool == "weight" {
                             Button("Use for remaining sets") { store.setWorkingWeight(exerciseID: exerciseID, weight: weight); dismiss() }
@@ -247,6 +248,7 @@ struct REPExerciseToolsView: View {
                 }
             }
             .task(id: tool) { if tool == "plates" { calculate() } }
+            .sensoryFeedback(.selection, trigger: controlFeedback)
             .onChange(of: weight) { _, _ in plateResult = nil }
             .onAppear { availableText = (store.definition(for: exerciseID)?.availableWeights ?? []).map { REPTraining.number($0) }.joined(separator: "; ") }
             .onChange(of: equipment) { _, value in plateResult = nil; if tool == "plates" && !value.usesPlates { tool = "weight" } }
