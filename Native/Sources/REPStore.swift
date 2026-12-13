@@ -622,6 +622,7 @@ extension REPStore {
         let weights = (definition(for: exercise.exerciseId)?.availableWeights ?? exercise.availableWeights ?? []).filter { $0.isFinite && $0 >= 0 }.sorted()
         let next = REPEquipment.adjustedWeight(current, direction: direction, increment: exercise.increment, available: weights)
         updateSet(exerciseIndex: exerciseIndex, setIndex: setIndex, weight: REPTraining.number(next))
+        flushPendingSave()
     }
     func saveAvailableWeights(exerciseID: String, weights: [Double]) {
         let values = Array(Set(weights.filter { $0.isFinite && (0...2000).contains($0) })).sorted()
