@@ -36,10 +36,11 @@ final class REPTrainingTests: XCTestCase {
             var timer = REPRestTimer(exerciseName: "Squat", setNumber: 1, duration: 90, endAt: Date().addingTimeInterval(90).timeIntervalSince1970 * 1000)
             timer.sourceSetID = id; data.activeWorkout?.timer = timer
         }
-        let timerBefore = try JSONEncoder().encode(store.activeWorkout!.timer)
+        let timerEncoder = JSONEncoder(); timerEncoder.outputFormatting = [.sortedKeys]
+        let timerBefore = try timerEncoder.encode(store.activeWorkout!.timer)
         store.removeSet(exerciseIndex: 0, setIndex: 1)
         XCTAssertEqual(store.activeWorkout!.exercises[0].targetSets, 1)
-        XCTAssertEqual(try JSONEncoder().encode(store.activeWorkout!.timer), timerBefore)
+        XCTAssertEqual(try timerEncoder.encode(store.activeWorkout!.timer), timerBefore)
         XCTAssertEqual(store.activeProgram!.days[0].exercises[0].sets, 2)
         store.removeSet(exerciseIndex: 0, setIndex: 0)
         XCTAssertNil(store.activeWorkout!.timer)

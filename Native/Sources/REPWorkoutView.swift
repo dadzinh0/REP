@@ -134,7 +134,7 @@ struct REPWorkoutView: View {
                         Text("\(completed) of \(planned) sets").font(.headline).accessibilityIdentifier("workout.progress")
                     }
                     Spacer()
-                    Button("Finish") { confirmFinish = true }.accessibilityIdentifier("workout.finish")
+                    Button("Finish") { confirmFinish = true }.buttonStyle(.plain).accessibilityIdentifier("workout.finish")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(REPBrand.red)
                 }
                 .padding(12)
@@ -155,7 +155,6 @@ struct REPWorkoutView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
         }
-        .buttonStyle(.plain)
         .listStyle(.insetGrouped)
         .listSectionSpacing(10)
         .contentMargins(.horizontal, 12, for: .scrollContent)
@@ -265,7 +264,7 @@ struct REPWorkoutView: View {
                 .accessibilityIdentifier("set.row." + exercise.exerciseId + ".\(setIndex)")
                 .listRowSeparator(.hidden)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    Button("Delete", role: set.isLogged ? nil : .destructive) { requestDelete(set.id) }.tint(.red).accessibilityIdentifier("set.swipeDelete")
+                    Button("Delete", role: set.isLogged ? nil : .destructive) { requestDelete(set.id) }.buttonStyle(.automatic).tint(.red).accessibilityIdentifier("set.swipeDelete")
                 }
                 .contextMenu {
                     Button("Clear set") { clearSet(set.id) }.accessibilityIdentifier("set.clear")
@@ -277,7 +276,7 @@ struct REPWorkoutView: View {
             HStack {
                 Button { store.addSet(exerciseIndex: index) } label: {
                     Label("Add set", systemImage: "plus").font(.subheadline.weight(.medium)).frame(minHeight: 44)
-                }.accessibilityIdentifier("set.add." + exercise.exerciseId)
+                }.buttonStyle(.plain).accessibilityIdentifier("set.add." + exercise.exerciseId)
                 Spacer()
                 Text("\(exercise.rest)s rest").font(.caption).foregroundStyle(.secondary)
             }
