@@ -264,7 +264,10 @@ final class REPWorkoutUITests: XCTestCase {
         let notes = "Seat 4\nGrip neutral\nBench 30 degrees"
         let button = app.buttons["exercise.notes.bench"]; reveal(button); button.tap()
         let input = app.textViews["notes.text"]
-        XCTAssertTrue(input.waitForExistence(timeout: 5)); input.tap(); input.typeText(notes)
+        XCTAssertTrue(input.waitForExistence(timeout: 5)); input.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        for character in notes { input.typeText(String(character)) }
+        XCTAssertEqual(input.value as? String, notes)
         app.buttons["notes.save"].tap()
         XCTAssertFalse(app.staticTexts[notes].exists, "Exercise notes stay collapsed")
         app.tabBars.buttons["Program"].tap()
@@ -275,7 +278,7 @@ final class REPWorkoutUITests: XCTestCase {
         // iOS chooses the caret position from the tap. Verify that insertion
         // preserves every original character, without assuming where it lands.
         let addition = "\nTempo controlled"
-        editor.typeText(addition)
+        for character in addition { editor.typeText(String(character)) }
         let expected = editor.value as? String ?? ""
         XCTAssertTrue(expected.contains(addition))
         XCTAssertEqual(expected.replacingOccurrences(of: addition, with: ""), notes)

@@ -71,7 +71,7 @@ final class REPEquipmentNotesTests: XCTestCase {
         XCTAssertEqual(store.activeWorkout!.exercises[0].sets[0].weight, completed.weight)
         XCTAssertEqual(store.activeWorkout!.exercises[0].sets[1].weight, "10")
         let restored = try REPBackupCodec.decode(store.backupData())
-        XCTAssertEqual(restored.programs[0].days[0].exercises[0].availableWeights, [5, 7.5, 10])
+        XCTAssertEqual(restored.programs.flatMap(\.days).flatMap(\.exercises).first { $0.id == "lift" }?.availableWeights, [5, 7.5, 10])
     }
     func testZeroAndCustomStartingResistance() throws {
         XCTAssertEqual(REPEquipment.barbell.startingResistance(override: nil, barWeight: 20), 20)
