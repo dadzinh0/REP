@@ -3,6 +3,34 @@ import SwiftUI
 @testable import REP
 
 final class REPTests: XCTestCase {
+    func testLocaleIndependentDecimalParsingAndSafeIncompleteInput() {
+        XCTAssertEqual(REPNumber.parse("7,5"), 7.5)
+        XCTAssertEqual(REPNumber.normalized("7,5"), "7.5")
+        XCTAssertEqual(REPNumber.parse("7.5"), 7.5)
+        for incomplete in ["", "7,", "7.", "-", ".", ","] {
+            if incomplete.isEmpty { XCTAssertNil(REPNumber.parse(incomplete)) }
+            else { XCTAssertTrue(REPNumber.normalized(incomplete) == incomplete) }
+        }
+    }
+
+    @MainActor func testCommaDecimalSaveRecoversWithoutChangingIdentityOrHistory() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("rep.data.v1.json")
+        let workout = REPWorkout(id: "history-id", startedAt: 1, programId: "p", programName: "Plan", dayId: "d", dayName: "Day", exercises: [REPWorkoutExercise(exerciseId: "ex-id", name: "Overhead Triceps Extension", targetSets: 1, targetReps: "8–12", sets: [REPSet(id: "set-id", weight: "7,5", reps: "10", status: .completed)])], completedAt: 2)
+        let backup = REPBackup(programs: [REPProgram(id: "p", name: "Plan", days: [REPDay(id: "d", name: "Day", exercises: [REPExercise(id: "ex-id", name: "Overhead Triceps Extension")])])], activeProgramId: "p", history: [workout], preferences: REPPreferences())
+        let original = try REPBackupCodec.encode(backup); try original.write(to: url)
+        let loaded = REPStore(storageURL: url)
+        XCTAssertNil(loaded.recoveryDiagnostic)
+        XCTAssertEqual(loaded.history.first?.id, "history-id")
+        XCTAssertEqual(loaded.history.first?.exercises.first?.exerciseId, "ex-id")
+        XCTAssertEqual(loaded.history.first?.exercises.first?.sets.first?.id, "set-id")
+        XCTAssertEqual(REPNumber.parse(loaded.history.first!.exercises[0].sets[0].weight), 7.5)
+        let migrated = try REPBackupCodec.decode(Data(contentsOf: url))
+        XCTAssertEqual(migrated.history[0].exercises[0].sets[0].weight, "7.5")
+        XCTAssertEqual(migrated.preferences.weightUnit, backup.preferences.weightUnit)
+    }
     @MainActor
     func testRecoveryPreservesAndExportsMalformedOriginalBytes() throws {
         for raw in [Data("{not-json".utf8), Data(#"{"version":1,"programs":[],"activeProgramId":"x","preferences":{},"history":[]}"#.utf8)] {

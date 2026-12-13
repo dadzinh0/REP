@@ -70,7 +70,7 @@ struct REPWorkoutDetailView: View {
     }
     private var validEdits: Bool {
         workout.exercises.allSatisfy { exercise in exercise.sets.filter { !$0.warmup }.count <= 30 && exercise.sets.allSatisfy { set in
-            (set.weight.isEmpty || Double(set.weight).map { $0.isFinite && $0 >= 0 } == true) &&
+            (set.weight.isEmpty || REPNumber.parse(set.weight).map { $0.isFinite && $0 >= 0 } == true) &&
             (set.reps.isEmpty || Int(set.reps).map { (0...1000).contains($0) } == true) &&
             (set.status != .completed || set.canComplete)
         } }
@@ -110,3 +110,4 @@ struct REPWorkoutDetailView: View {
         }
     }
 }
+

@@ -1,5 +1,19 @@
 import Foundation
 
+enum REPNumber {
+    static func parse(_ text: String) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.contains("."), trimmed.filter({ $0 == "," }).count <= 1 else {
+            return Double(trimmed).flatMap { $0.isFinite ? $0 : nil }
+        }
+        return Double(trimmed.replacingOccurrences(of: ",", with: ".")).flatMap { $0.isFinite ? $0 : nil }
+    }
+    static func normalized(_ text: String) -> String {
+        guard let value = parse(text) else { return text }
+        return text.contains(",") ? String(value) : text
+    }
+}
+
 enum REPSetStatus: String, Codable, CaseIterable {
     case pending, completed, failed, skipped
 }
@@ -270,7 +284,7 @@ struct REPBackup: Codable {
             for (ei, exercise) in workout.exercises.enumerated() {
                 for (si, set) in exercise.sets.enumerated() {
                     for (field, text) in [("weight", set.weight), ("reps", set.reps)] where !text.isEmpty {
-                        if Double(text)?.isFinite != true {
+                        if REPNumber.parse(text) == nil {
                             let path = "\(activeWorkout?.id == workout.id ? "activeWorkout" : "history[\(wi)]").exercises[\(ei)].sets[\(si)].\(field)"
                             let hint = text.contains(",") ? "Value '\(text)' is not a valid dot-decimal number (comma decimal separators are not supported)." : "Value '\(text)' is incomplete or not a finite number."
                             throw REPBackupError.invalidField(path, hint)
@@ -304,12 +318,21 @@ struct REPBackup: Codable {
         workout.startedAt.isFinite && (workout.weightUnit.map { ["kg", "lb"].contains($0) } ?? true) && workout.exercises.allSatisfy { exercise in
             !exercise.exerciseId.isEmpty && !exercise.name.isEmpty &&
             (exercise.startingResistance.map { $0.isFinite && (0...2000).contains($0) } ?? true) && (0...30).contains(exercise.targetSets) &&
-            !exercise.targetReps.isEmpty && exercise.sets.allSatisfy { set in
-                set.weight.isEmpty || Double(set.weight).map(\.isFinite) == true
-            } && exercise.sets.allSatisfy { set in
-                set.reps.isEmpty || Double(set.reps).map(\.isFinite) == true
+            !exercise.targetReps.isEmpty
+        }
+    }
+
+    mutating func normalizeRecordedNumbers() {
+        func normalize(_ workout: inout REPWorkout) {
+            for e in workout.exercises.indices {
+                for s in workout.exercises[e].sets.indices {
+                    workout.exercises[e].sets[s].weight = REPNumber.normalized(workout.exercises[e].sets[s].weight)
+                    workout.exercises[e].sets[s].reps = REPNumber.normalized(workout.exercises[e].sets[s].reps)
+                }
             }
         }
+        for i in history.indices { normalize(&history[i]) }
+        if activeWorkout != nil { normalize(&activeWorkout!) }
     }
 }
 

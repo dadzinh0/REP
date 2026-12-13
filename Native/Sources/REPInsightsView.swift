@@ -81,7 +81,7 @@ struct REPInsightsView: View {
     }
     private func points(_ performances: [REPPerformance]) -> [REPWeightPoint] {
         performances.filter { $0.date >= since && ($0.exercise.loadType ?? "weighted") == "weighted" }.compactMap { performance in
-            let weights = performance.exercise.sets.filter { !$0.warmup && $0.isLogged && (Int($0.reps) ?? 0) > 0 }.compactMap { Double($0.weight) }.filter { $0 > 0 && $0.isFinite }
+            let weights = performance.exercise.sets.filter { !$0.warmup && $0.isLogged && (Int($0.reps) ?? 0) > 0 }.compactMap { REPNumber.parse($0.weight) }.filter { $0 > 0 && $0.isFinite }
             guard let maximum = weights.max() else { return nil }
             return REPWeightPoint(id: performance.id, date: performance.date, weight: REPTraining.convert(maximum, from: performance.unit, to: unit))
         }
@@ -162,3 +162,4 @@ struct REPInsightsView: View {
         VStack(alignment: .leading, spacing: 3) { Text(item.name).font(.subheadline); volumeText(item.volume) }
     }
 }
+

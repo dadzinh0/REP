@@ -70,8 +70,8 @@ enum REPTraining {
     static func reachedUpper(_ exercise: REPWorkoutExercise, planned: Int, target: String) -> Bool {
         let sets = working(exercise)
         guard !exercise.skipped, planned > 0, sets.count >= planned, let range = repRange(target),
-              let weight = sets.first.flatMap({ Double($0.weight) }), weight > 0 else { return false }
-        return sets.allSatisfy { $0.status == .completed && (Int($0.reps) ?? 0) >= range.upperBound && Double($0.weight) == weight }
+              let weight = sets.first.flatMap({ REPNumber.parse($0.weight) }), weight > 0 else { return false }
+        return sets.allSatisfy { $0.status == .completed && (Int($0.reps) ?? 0) >= range.upperBound && REPNumber.parse($0.weight) == weight }
     }
     static func failed(_ exercise: REPWorkoutExercise, planned: Int, target: String) -> Bool {
         let sets = working(exercise)
@@ -87,7 +87,7 @@ enum REPTraining {
             let load = floor(weight * percent / 100 / step) * step
             guard load > 0, load < weight else { return nil }
             return REPSet(id: "warmup-\(index)", weight: number(load), reps: String(reps), warmup: true)
-        }.sorted { (Double($0.weight) ?? 0) < (Double($1.weight) ?? 0) }
+        }.sorted { (REPNumber.parse($0.weight) ?? 0) < (REPNumber.parse($1.weight) ?? 0) }
     }
     struct PlateResult {
         var perSide: [Double]
@@ -133,7 +133,7 @@ struct REPVolume {
     mutating func add(_ set: REPSet, unit: String, displayUnit: String, weighted: Bool) {
         guard !set.warmup, set.isLogged, let repetitions = Int(set.reps), repetitions >= 0 else { return }
         sets += 1; reps += repetitions
-        if weighted, let weight = Double(set.weight), weight.isFinite, weight >= 0 {
+        if weighted, let weight = REPNumber.parse(set.weight), weight.isFinite, weight >= 0 {
             load += REPTraining.convert(weight, from: unit, to: displayUnit) * Double(repetitions)
             loadedSets += 1
         }
@@ -151,7 +151,7 @@ struct REPRecords {
             for set in performance.exercise.sets where !set.warmup && set.isLogged {
                 guard let reps = Int(set.reps), reps > 0 else { continue }
                 maximumReps = max(maximumReps ?? 0, reps)
-                guard weighted, let raw = Double(set.weight), raw.isFinite, raw > 0 else { continue }
+                guard weighted, let raw = REPNumber.parse(set.weight), raw.isFinite, raw > 0 else { continue }
                 let weight = REPTraining.convert(raw, from: performance.unit, to: displayUnit)
                 maximumWeight = max(maximumWeight ?? 0, weight)
                 let key = (weight * 1000).rounded() / 1000
@@ -164,3 +164,4 @@ struct REPRecords {
         }
     }
 }
+

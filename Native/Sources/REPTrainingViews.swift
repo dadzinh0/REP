@@ -136,7 +136,7 @@ struct REPExerciseToolsView: View {
     init(store: REPStore, exercise: REPWorkoutExercise, initialTool: String = "weight") {
         self.store = store; exerciseID = exercise.exerciseId
         let pending = exercise.sets.first { !$0.warmup && !$0.isLogged } ?? exercise.sets.first { !$0.warmup }
-        _weight = State(initialValue: Double(pending?.weight ?? "") ?? 0)
+        _weight = State(initialValue: REPNumber.parse(pending?.weight ?? "") ?? 0)
         _increment = State(initialValue: exercise.increment)
         _options = State(initialValue: store.backup.preferences.training)
         let inferred = store.equipment(for: exercise)

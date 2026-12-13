@@ -28,7 +28,13 @@ final class REPStore: ObservableObject {
         if FileManager.default.fileExists(atPath: fileURL.path) {
             do {
                 let original = try Data(contentsOf: fileURL)
-                do { backup = try REPBackupCodec.decode(original) }
+                do {
+                    backup = try REPBackupCodec.decode(original)
+                    let before = try REPBackupCodec.encode(backup)
+                    backup.normalizeRecordedNumbers()
+                    let after = try REPBackupCodec.encode(backup)
+                    if before != after { try after.write(to: fileURL, options: .atomic) }
+                }
                 catch {
                     recoveryData = original
                     recoveryDiagnostic = error.localizedDescription
@@ -145,14 +151,14 @@ final class REPStore: ObservableObject {
         guard let program = activeProgram else { return }
         guard activeWorkout == nil else { return }
         let exercises = day.exercises.map { exercise in
-            let previous = performances(for: exercise.id).last(where: { !$0.exercise.skipped && $0.exercise.sets.contains { !$0.warmup && $0.isLogged && Double($0.weight) != nil } })
+            let previous = performances(for: exercise.id).last(where: { !$0.exercise.skipped && $0.exercise.sets.contains { !$0.warmup && $0.isLogged && REPNumber.parse($0.weight) != nil } })
             let oldSets = previous.map { REPTraining.working($0.exercise) } ?? []
             let increase = backup.preferences.training.progression && (exercise.loadType ?? "weighted") == "weighted" &&
                 previous.map { REPTraining.reachedUpper($0.exercise, planned: exercise.sets, target: exercise.reps) } == true
             let sets = (0..<exercise.sets).map { index -> REPSet in
                 let source = oldSets.indices.contains(index) ? oldSets[index] : oldSets.last
-                let usableSource = source.flatMap { Double($0.weight) != nil ? $0 : nil } ?? oldSets.last(where: { $0.isLogged && Double($0.weight) != nil })
-                let weight = usableSource.flatMap { Double($0.weight) }.map { raw in
+                let usableSource = source.flatMap { REPNumber.parse($0.weight) != nil ? $0 : nil } ?? oldSets.last(where: { $0.isLogged && REPNumber.parse($0.weight) != nil })
+                let weight = usableSource.flatMap { REPNumber.parse($0.weight) }.map { raw in
                     REPTraining.convert(raw, from: previous?.unit ?? unit, to: unit) + (increase ? max(0, exercise.increment) : 0)
                 }
                 return REPSet(weight: weight.map(REPTraining.number) ?? "", reps: REPTraining.repRange(exercise.reps).map { String(increase ? $0.lowerBound : max($0.lowerBound, min($0.upperBound, Int(usableSource?.reps ?? "") ?? $0.lowerBound))) } ?? "")
@@ -174,8 +180,8 @@ final class REPStore: ObservableObject {
         update(debounced: true) { data in
             guard data.activeWorkout?.exercises.indices.contains(exerciseIndex) == true,
                   data.activeWorkout?.exercises[exerciseIndex].sets.indices.contains(setIndex) == true else { return }
-            if let weight { data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].weight = weight }
-            if let reps { data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].reps = reps }
+            if let weight { data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].weight = REPNumber.normalized(weight) }
+            if let reps { data.activeWorkout?.exercises[exerciseIndex].sets[setIndex].reps = REPNumber.normalized(reps) }
         }
     }
 
@@ -309,7 +315,7 @@ final class REPStore: ObservableObject {
         guard let performance = performances(for: exerciseID).last(where: { !$0.exercise.skipped && $0.exercise.sets.contains { !$0.warmup && $0.isLogged } }) else { return nil }
         var exercise = performance.exercise
         for index in exercise.sets.indices {
-            if let weight = Double(exercise.sets[index].weight) {
+            if let weight = REPNumber.parse(exercise.sets[index].weight) {
                 exercise.sets[index].weight = REPTraining.number(REPTraining.convert(weight, from: performance.unit, to: unit))
             }
         }
@@ -444,17 +450,17 @@ extension REPStore {
         let recent = Array(performances(for: exercise.exerciseId).filter { !$0.exercise.skipped && REPTraining.working($0.exercise).contains { $0.isLogged } }.suffix(options.failureThreshold))
         guard recent.count == options.failureThreshold,
               let last = recent.last,
-              let rawWeight = REPTraining.working(last.exercise).first(where: { $0.isLogged }).flatMap({ Double($0.weight) }), rawWeight > 0 else { return nil }
+              let rawWeight = REPTraining.working(last.exercise).first(where: { $0.isLogged }).flatMap({ REPNumber.parse($0.weight) }), rawWeight > 0 else { return nil }
         let baseline = REPTraining.convert(rawWeight, from: last.unit, to: unit)
         guard recent.allSatisfy({ performance in
             REPTraining.failed(performance.exercise, planned: exercise.targetSets, target: exercise.targetReps) &&
             REPTraining.working(performance.exercise).filter { $0.isLogged }.allSatisfy { set in
-                guard let weight = Double(set.weight) else { return false }
+                guard let weight = REPNumber.parse(set.weight) else { return false }
                 return abs(REPTraining.convert(weight, from: performance.unit, to: unit) - baseline) < 0.01
             }
         }) else { return nil }
         // A changed working weight (including a confirmed deload) suppresses repeat suggestions.
-        guard exercise.sets.filter({ !$0.warmup }).allSatisfy({ !$0.isLogged && abs((Double($0.weight) ?? 0) - baseline) < 0.01 }) else { return nil }
+        guard exercise.sets.filter({ !$0.warmup }).allSatisfy({ !$0.isLogged && abs((REPNumber.parse($0.weight) ?? 0) - baseline) < 0.01 }) else { return nil }
         return baseline * (1 - options.reductionPercent / 100)
     }
 
@@ -507,7 +513,7 @@ extension REPStore {
                 if let resistance = workout.exercises[e].startingResistance { workout.exercises[e].startingResistance = REPTraining.convert(resistance, from: originalUnit, to: unit) }
                 workout.exercises[e].increment = REPTraining.convert(workout.exercises[e].increment, from: originalUnit, to: unit)
                 for s in workout.exercises[e].sets.indices {
-                    if let weight = Double(workout.exercises[e].sets[s].weight) {
+                    if let weight = REPNumber.parse(workout.exercises[e].sets[s].weight) {
                         workout.exercises[e].sets[s].weight = REPTraining.number(REPTraining.convert(weight, from: originalUnit, to: unit))
                     }
                 }
@@ -590,3 +596,4 @@ extension REPStore {
         }
     }
 }
+
