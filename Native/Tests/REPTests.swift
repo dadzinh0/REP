@@ -15,7 +15,7 @@ final class REPTests: XCTestCase {
             XCTAssertEqual(store.recoveryData, raw)
             XCTAssertNotNil(store.recoveryDiagnostic)
             let exported = RawJSONDocument(data: try XCTUnwrap(store.recoveryData))
-            XCTAssertEqual(try exported.fileWrapper(configuration: .init()).regularFileContents, raw)
+            XCTAssertEqual(exported.data, raw, "The recovery document must export the exact source bytes")
             XCTAssertEqual(try Data(contentsOf: url), raw, "Recovery must not alter the source save")
         }
     }
