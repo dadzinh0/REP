@@ -33,12 +33,15 @@ final class REPStore: ObservableObject {
                     let before = try REPBackupCodec.encode(backup)
                     backup.normalizeRecordedNumbers()
                     // Confirmed setup for pre-existing REP exercises only; explicit equipment wins.
+                    if backup.preferences.equipmentSetupVersion < 1 {
                     let confirmed: [String: REPEquipment] = ["Overhead Triceps Extension": .cable, "Chest-Supported Row": .plateLoadedMachine, "EZ-Bar Curl": .ezBar, "Hammer Curl": .dumbbell, "Wrist Curl": .fixedBarbell, "Hyperextension": .weightedBodyweight, "Neutral-Grip Row": .cable, "Machine Lateral Raise": .selectorizedMachine]
                     for p in backup.programs.indices { for d in backup.programs[p].days.indices { for e in backup.programs[p].days[d].exercises.indices {
                         if backup.programs[p].days[d].exercises[e].equipment == nil, let type = confirmed[backup.programs[p].days[d].exercises[e].name] {
                             backup.programs[p].days[d].exercises[e].equipment = type
                         }
                     } } }
+                    backup.preferences.equipmentSetupVersion = 1
+                    }
 
                     let after = try REPBackupCodec.encode(backup)
                     if before != after { try after.write(to: fileURL, options: .atomic) }

@@ -121,12 +121,13 @@ struct REPPreferences: Codable {
     var returnWeek = 1
     var returnExercises: [REPExercise] = []
     var exerciseSettings: [String: REPExerciseSettings] = [:]
+    var equipmentSetupVersion = 0
     var training = REPTrainingOptions()
 
     enum CodingKeys: String, CodingKey {
         case theme, restCompound, restIsolation, weightUnit, sessionsPerWeek
         case returnEnabled, returnWeek, returnExercises, exerciseSettings
-        case training
+        case training, equipmentSetupVersion
     }
 
     init() {}
@@ -142,6 +143,7 @@ struct REPPreferences: Codable {
         returnWeek = try values.decodeIfPresent(Int.self, forKey: .returnWeek) ?? 1
         returnExercises = try values.decodeIfPresent([REPExercise].self, forKey: .returnExercises) ?? []
         exerciseSettings = try values.decodeIfPresent([String: REPExerciseSettings].self, forKey: .exerciseSettings) ?? [:]
+        equipmentSetupVersion = try values.decodeIfPresent(Int.self, forKey: .equipmentSetupVersion) ?? 0
         training = try values.decodeIfPresent(REPTrainingOptions.self, forKey: .training) ?? REPTrainingOptions()
     }
 }
