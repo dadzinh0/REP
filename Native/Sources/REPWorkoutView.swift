@@ -40,6 +40,7 @@ struct REPWorkoutView: View {
         .onChange(of: focusedField) { _, _ in store.flushPendingSave() }
         .navigationTitle("Workout")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { focusedField = nil }.accessibilityIdentifier("keyboard.done") }
             ToolbarItem(placement: .topBarTrailing) { REPThemeMenu(store: store) }

@@ -12,6 +12,8 @@ final class REPWorkoutUITests: XCTestCase {
         if keep { app.launchEnvironment["REP_UI_KEEP"] = "1" }
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Workout"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Appearance"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Appearance"].isHittable)
         addUIInterruptionMonitor(withDescription: "Notification permission") { alert in
             if alert.buttons["Allow"].exists { alert.buttons["Allow"].tap(); return true }
             return false
