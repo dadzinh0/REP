@@ -13,7 +13,11 @@ final class REPWorkoutUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Workout"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["Appearance"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Appearance"].isHittable)
+        // SwiftUI Menu exposes a nested AX button whose isHittable can be false.
+        // Verify the actual screen touch and resulting menu instead.
+        app.buttons["Appearance"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["System"].waitForExistence(timeout: 3))
+        app.buttons["System"].tap()
         addUIInterruptionMonitor(withDescription: "Notification permission") { alert in
             if alert.buttons["Allow"].exists { alert.buttons["Allow"].tap(); return true }
             return false
