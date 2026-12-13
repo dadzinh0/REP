@@ -13,7 +13,7 @@ struct REPWorkoutView: View {
     @State private var confirmDiscard = false
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if let workout = store.activeWorkout {
                 activeWorkout(workout)
             } else {
@@ -159,7 +159,6 @@ struct REPWorkoutView: View {
         .listStyle(.insetGrouped)
         .listSectionSpacing(10)
         .contentMargins(.horizontal, 12, for: .scrollContent)
-        .contentMargins(.top, 8, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .background(Color(uiColor: .systemGroupedBackground))
