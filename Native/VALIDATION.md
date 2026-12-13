@@ -104,3 +104,15 @@ Physical iPhone 11 / iOS 18.1.1 checks remain: locked-device notification delive
 The [previous run](https://github.com/dadzinh0/REP/actions/runs/48927838590) was blocked while REP was private because the account's included compute was exhausted and its $0 Actions budget blocked paid usage. After the user made REP public, the unchanged standard macOS workflow ran successfully. No billing setting was changed.
 
 Existing data paths, backup compatibility, three tabs, offline functionality and energy controls are preserved. The implementation audit remains in `UX-AUDIT.md`.
+
+## V2.2.1 decimal-input and recovery validation
+
+[Workflow run 49050763054](https://github.com/dadzinh0/REP/actions/runs/49050763054) passed all **29 unit tests** and **6 simulator UI scenarios**, then compiled and packaged the Release ARM64 device IPA. Tested commit: `1cdee8baca1f6cc2fab70b1664503c68955e5bd5`.
+
+- Regression coverage accepts decimal comma and decimal point input, preserves incomplete editing strings without rejecting the full backup, and migrates a comma-decimal weight to a dot-decimal number. The migration test checks IDs, history and preferences.
+- The attached local backup was parsed and inspected without modification. It contains 3 programs (day counts 1, 4, 1), 1 completed workout with 6 exercises, 6 active-workout exercises, and 10 preference keys. All IDs and records were preserved in structural comparison. The attached file itself already stores the specified Overhead Triceps Extension value as `7.5`; a separate in-memory copy changed only that field to `7,5` to exercise automatic normalization back to `7.5`. The user's JSON was not added to Git or uploaded as a workflow artifact.
+- Release asset metadata confirms 731,907 bytes and SHA-256 `4209383b7a6da24964d02259de00ac5b2d92495a91efc91342857505f928fa72`. Compiled Info.plist confirms bundle `com.rep.workout` and a generated native launch screen; executable is ARM64/iOS device. The unsigned IPA is for the existing Sideloadly signing path.
+- Direct IPA: [REP-2.2.1-unsigned-arm64.ipa](https://github.com/dadzinh0/REP/releases/download/v2.2.1/REP-2.2.1-unsigned-arm64.ipa) · [Release page](https://github.com/dadzinh0/REP/releases/tag/v2.2.1).
+- Local copy: `C:\Users\dadzie\Documents\REP\REP-2.2.1-unsigned-arm64.ipa`.
+
+The app writes canonical valid numeric values, accepts both decimal separators and leaves incomplete user-entered text available for continued editing without invalidating the save. On-device update/install validation against the user's actual container remains a physical-device check; simulator migration/regression and Release build validation passed. GitHub spending limits were not changed.
