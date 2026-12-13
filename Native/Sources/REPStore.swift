@@ -617,10 +617,7 @@ extension REPStore {
         guard exercise.sets.indices.contains(setIndex) else { return }
         let current = REPNumber.parse(exercise.sets[setIndex].weight) ?? 0
         let weights = (definition(for: exercise.exerciseId)?.availableWeights ?? exercise.availableWeights ?? []).filter { $0.isFinite && $0 >= 0 }.sorted()
-        let next: Double
-        if !weights.isEmpty {
-            next = direction > 0 ? (weights.first { $0 > current } ?? current) : (weights.last { $0 < current } ?? current)
-        } else { next = max(0, current + Double(direction) * max(0, exercise.increment)) }
+        let next = REPEquipment.adjustedWeight(current, direction: direction, increment: exercise.increment, available: weights)
         updateSet(exerciseIndex: exerciseIndex, setIndex: setIndex, weight: REPTraining.number(next))
     }
     func saveAvailableWeights(exerciseID: String, weights: [Double]) {

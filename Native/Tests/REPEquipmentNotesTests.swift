@@ -16,6 +16,25 @@ final class REPEquipmentNotesTests: XCTestCase {
         XCTAssertEqual(corrected.resolvedEquipment, .selectorizedMachine)
         XCTAssertEqual(REPEquipment.allCases.filter(\.usesPlates), [.ezBar, .barbell, .smithMachine, .plateLoadedMachine])
     }
+    @MainActor func testEquipmentPersistsAcrossReopeningAndConfirmedMigration() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("data.json")
+        let store = REPStore(storageURL: url)
+        store.addProgram(name: "Plan", days: [REPDay(name: "A", exercises: [REPExercise(id: "c", name: "Overhead Triceps Extension"), REPExercise(id: "manual", name: "Hammer Curl", equipment: .cable)])])
+        store.flushPendingSave()
+        let reopened = REPStore(storageURL: url)
+        XCTAssertEqual(reopened.definition(for: "c")?.equipment, .cable)
+        XCTAssertEqual(reopened.definition(for: "manual")?.equipment, .cable)
+        reopened.saveAvailableWeights(exerciseID: "c", weights: [5, 7.5, 10])
+        reopened.saveEquipment(exerciseID: "c", equipment: .fixedBarbell, startingResistance: nil)
+        reopened.setIncrement(exerciseID: "c", increment: 1.25)
+        reopened.flushPendingSave()
+        let again = REPStore(storageURL: url)
+        XCTAssertEqual(again.definition(for: "c")?.equipment, .fixedBarbell)
+        XCTAssertEqual(again.definition(for: "c")?.increment, 1.25)
+        XCTAssertEqual(again.definition(for: "c")?.availableWeights, [5, 7.5, 10])
+    }
     func testNewEquipmentDefaultsAndDiscreteBackup() throws {
         XCTAssertEqual(REPEquipment.infer(name: "EZ-Bar Curl"), .ezBar)
         XCTAssertEqual(REPEquipment.infer(name: "Fixed barbell curl"), .fixedBarbell)
@@ -45,6 +64,12 @@ final class REPEquipmentNotesTests: XCTestCase {
         XCTAssertEqual(store.activeWorkout!.exercises[0].sets[0].weight, "7.5")
         XCTAssertEqual(try JSONEncoder().encode(store.activeWorkout!.timer), before)
         XCTAssertEqual(store.activeWorkout!.exercises[0].sets[0].status, .pending)
+        store.update { $0.activeWorkout?.exercises[0].sets[0].status = .completed }
+        let completed = store.activeWorkout!.exercises[0].sets[0]
+        store.setWorkingWeight(exerciseID: "lift", weight: 10)
+        XCTAssertEqual(store.activeWorkout!.exercises[0].sets[0].id, completed.id)
+        XCTAssertEqual(store.activeWorkout!.exercises[0].sets[0].weight, completed.weight)
+        XCTAssertEqual(store.activeWorkout!.exercises[0].sets[1].weight, "10")
         let restored = try REPBackupCodec.decode(store.backupData())
         XCTAssertEqual(restored.programs[0].days[0].exercises[0].availableWeights, [5, 7.5, 10])
     }

@@ -359,6 +359,7 @@ private struct ExerciseEditorSheet: View {
                 }
                 Section("Equipment") {
                     TextField("Available weights: 5; 7,5; 10", text: $availableText).focused($editing)
+                    Button("Use equipment default increment") { increment = equipment.defaultIncrement }
                     REPEquipmentFields(equipment: $equipment, customResistance: $customResistance, resistance: $resistance, unit: store.unit, focus: $editing)
                 }
                 if context.exercise != nil {

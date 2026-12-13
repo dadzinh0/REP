@@ -62,6 +62,27 @@ final class REPWorkoutUITests: XCTestCase {
         XCTAssertEqual(button.value as? String, "Logged \(reps)")
     }
 
+    func testQuickWeightControlsPreserveLoggingTimerAndRelaunch() {
+        launch(); start()
+        let weight = app.textFields["set.weight.bench.0"]
+        let initial = weight.value as! String
+        for _ in 0..<4 { app.buttons["set.weightPlus.bench.0"].tap() }
+        for _ in 0..<4 { app.buttons["set.weightMinus.bench.0"].tap() }
+        XCTAssertEqual(weight.value as? String, initial)
+        XCTAssertEqual(app.keyboards.count, 0)
+        XCTAssertFalse(app.buttons["timer.pause"].exists)
+        app.buttons["set.log.bench.0"].tap(); allowNotifications()
+        app.buttons["timer.pause"].tap()
+        let paused = app.staticTexts["timer.countdown"].label
+        app.buttons["set.weightPlus.bench.1"].tap()
+        let changed = app.textFields["set.weight.bench.1"].value as! String
+        XCTAssertEqual(app.staticTexts["timer.countdown"].label, paused)
+        logged(0, 10)
+        app.terminate(); launch(keep: true)
+        XCTAssertEqual(app.textFields["set.weight.bench.1"].value as? String, changed)
+        XCTAssertEqual(app.staticTexts["timer.countdown"].label, paused)
+        screenshot("v23-quick-weights")
+    }
     func testOneTapLoggingKeyboardTimerAndRelaunch() {
         launch(); start()
         XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "50")
@@ -211,7 +232,7 @@ final class REPWorkoutUITests: XCTestCase {
         XCTAssertTrue(app.buttons["exercise.plates.bench"].exists, "Legacy Bench Press should infer barbell")
         app.buttons["exercise.tools.bench"].tap()
         chooseEquipment("Dumbbell")
-        app.buttons["equipment.save"].tap(); app.buttons["tools.done"].tap()
+        reveal(app.buttons["equipment.save"]); app.buttons["equipment.save"].tap(); app.buttons["tools.done"].tap()
         XCTAssertFalse(app.buttons["exercise.plates.bench"].exists)
         XCTAssertTrue(app.buttons["exercise.warmup.bench"].exists)
         XCTAssertTrue(app.buttons["exercise.progress.bench"].exists)
@@ -221,7 +242,7 @@ final class REPWorkoutUITests: XCTestCase {
         let custom = app.switches["equipment.customResistance"]; reveal(custom); custom.tap()
         replace(app.textFields["equipment.resistance"], with: "10")
         app.buttons["keyboard.done"].tap()
-        app.buttons["equipment.save"].tap(); app.buttons["tools.done"].tap()
+        reveal(app.buttons["equipment.save"]); app.buttons["equipment.save"].tap(); app.buttons["tools.done"].tap()
         let plates = app.buttons["exercise.plates.bench"]; reveal(plates); plates.tap()
         XCTAssertTrue(app.staticTexts["tools.plateResult"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["tools.plateResult"].label, "20 kg", "50 total minus 10 starting resistance requires 20 on each side")

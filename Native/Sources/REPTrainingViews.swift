@@ -168,11 +168,11 @@ struct REPExerciseToolsView: View {
                 if tool != "progress" {
                     Section("Working weight") {
                         HStack {
-                            Button { weight = max(0, weight - max(0.25, increment)); editing = false } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless).accessibilityLabel("Decrease working weight")
+                            Button { weight = REPEquipment.adjustedWeight(weight, direction: -1, increment: increment, available: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) }); editing = false } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless).accessibilityLabel("Decrease working weight")
                             TextField("Weight", value: $weight, format: .number).keyboardType(.decimalPad).focused($editing)
                                 .multilineTextAlignment(.center).accessibilityIdentifier("tools.weight")
                             Text(store.unit).foregroundStyle(.secondary)
-                            Button { weight += max(0.25, increment); editing = false } label: { Image(systemName: "plus.circle") }.buttonStyle(.borderless).accessibilityLabel("Increase working weight")
+                            Button { weight = REPEquipment.adjustedWeight(weight, direction: 1, increment: increment, available: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) }); editing = false } label: { Image(systemName: "plus.circle") }.buttonStyle(.borderless).accessibilityLabel("Increase working weight")
                         }
                         if tool == "weight" {
                             Button("Use for remaining sets") { store.setWorkingWeight(exerciseID: exerciseID, weight: weight); dismiss() }
@@ -188,6 +188,7 @@ struct REPExerciseToolsView: View {
                             .focused($editing).accessibilityIdentifier("equipment.availableWeights")
                         Text("Optional: 5; 7,5; 10. Quick buttons select the next available weight.").font(.footnote).foregroundStyle(.secondary)
                         HStack { Text("Quick weight increment"); TextField("Increment", value: $increment, format: .number).keyboardType(.decimalPad).focused($editing) }
+                        Button("Use equipment default increment") { increment = equipment.defaultIncrement }
                         Button("Save equipment") {
                             store.saveAvailableWeights(exerciseID: exerciseID, weights: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) })
                             store.saveEquipment(exerciseID: exerciseID, equipment: equipment, startingResistance: equipment.usesPlates && customResistance ? resistance : nil)

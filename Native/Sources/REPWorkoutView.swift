@@ -194,7 +194,7 @@ struct REPWorkoutView: View {
                         .frame(width: 28)
                     Button { store.adjustWeight(exerciseIndex: index, setIndex: setIndex, direction: -1) } label: {
                         Image(systemName: "minus").font(.caption.bold()).frame(width: 28, height: 44)
-                    }.buttonStyle(.plain).accessibilityLabel("Decrease weight for set \(setIndex + 1)")
+                    }.buttonStyle(.plain).accessibilityLabel("Decrease weight for set \(setIndex + 1)").accessibilityIdentifier("set.weightMinus." + exercise.exerciseId + ".\(setIndex)").disabled(store.equipment(for: exercise) == .bodyweight)
                     TextField("—", text: setBinding(exerciseIndex: index, setIndex: setIndex, field: .weight))
                         .accessibilityIdentifier("set.weight." + exercise.exerciseId + ".\(setIndex)")
                         .keyboardType(.decimalPad)
@@ -205,7 +205,7 @@ struct REPWorkoutView: View {
                         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 9))
                     Button { store.adjustWeight(exerciseIndex: index, setIndex: setIndex, direction: 1) } label: {
                         Image(systemName: "plus").font(.caption.bold()).frame(width: 28, height: 44)
-                    }.buttonStyle(.plain).accessibilityLabel("Increase weight for set \(setIndex + 1)")
+                    }.buttonStyle(.plain).accessibilityLabel("Increase weight for set \(setIndex + 1)").accessibilityIdentifier("set.weightPlus." + exercise.exerciseId + ".\(setIndex)").disabled(store.equipment(for: exercise) == .bodyweight)
                     HStack(spacing: 0) {
                         Button { store.adjustReps(exerciseIndex: index, setIndex: setIndex, by: -1) } label: {
                             Image(systemName: "minus").font(.caption.bold()).frame(width: 32, height: 44)

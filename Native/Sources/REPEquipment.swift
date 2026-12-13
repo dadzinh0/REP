@@ -29,6 +29,13 @@ enum REPEquipment: String, Codable, CaseIterable, Identifiable {
         default: 2.5
         }
     }
+    static func adjustedWeight(_ current: Double, direction: Int, increment: Double, available: [Double]) -> Double {
+        let options = available.filter { $0.isFinite && $0 >= 0 }.sorted()
+        if !options.isEmpty {
+            return direction > 0 ? (options.first { $0 > current } ?? current) : (options.last { $0 < current } ?? current)
+        }
+        return max(0, current + Double(direction) * max(0, increment))
+    }
     static func infer(name: String, loadType: String? = nil) -> Self {
         let text = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX")).lowercased()
         let words = Set(text.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
