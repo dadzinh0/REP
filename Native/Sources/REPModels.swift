@@ -265,6 +265,20 @@ struct REPBackup: Codable {
     }
 
     func validated() throws -> REPBackup {
+        let workoutsToCheck = (activeWorkout.map { [$0] } ?? []) + history
+        for (wi, workout) in workoutsToCheck.enumerated() {
+            for (ei, exercise) in workout.exercises.enumerated() {
+                for (si, set) in exercise.sets.enumerated() {
+                    for (field, text) in [("weight", set.weight), ("reps", set.reps)] where !text.isEmpty {
+                        if Double(text)?.isFinite != true {
+                            let path = "\(activeWorkout?.id == workout.id ? "activeWorkout" : "history[\(wi)]").exercises[\(ei)].sets[\(si)].\(field)"
+                            let hint = text.contains(",") ? "Value '\(text)' is not a valid dot-decimal number (comma decimal separators are not supported)." : "Value '\(text)' is incomplete or not a finite number."
+                            throw REPBackupError.invalidField(path, hint)
+                        }
+                    }
+                }
+            }
+        }
         guard version == 1, !programs.isEmpty, preferences.training.isValid,
               ["kg", "lb"].contains(preferences.weightUnit),
               programs.contains(where: { $0.id == activeProgramId }),
@@ -301,9 +315,13 @@ struct REPBackup: Codable {
 
 enum REPBackupError: LocalizedError {
     case invalid
+    case invalidField(String, String)
 
     var errorDescription: String? {
-        "This file is not a valid REP v1 backup. Your current data was left unchanged."
+        switch self {
+        case .invalid: "Backup validation failed. One or more required fields are invalid."
+        case .invalidField(let path, let reason): "Invalid field: \(path). \(reason)"
+        }
     }
 }
 

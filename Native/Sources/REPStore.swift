@@ -7,6 +7,8 @@ final class REPStore: ObservableObject {
     @Published private(set) var backup: REPBackup
     @Published var selectedSection: REPSection = .workout
     @Published var errorMessage: String?
+    @Published private(set) var recoveryData: Data?
+    @Published private(set) var recoveryDiagnostic: String?
 
     private let fileURL: URL
     private let notifications = UNUserNotificationCenter.current()
@@ -24,12 +26,19 @@ final class REPStore: ObservableObject {
         #endif
         fileURL = selectedURL
         if FileManager.default.fileExists(atPath: fileURL.path) {
-            if let data = try? Data(contentsOf: fileURL), let saved = try? REPBackupCodec.decode(data) {
-                backup = saved
-            } else {
-                backup = .initial
+            do {
+                let original = try Data(contentsOf: fileURL)
+                do { backup = try REPBackupCodec.decode(original) }
+                catch {
+                    recoveryData = original
+                    recoveryDiagnostic = error.localizedDescription
+                    backup = .initial
+                    storageLocked = true
+                }
+            } catch {
+                recoveryDiagnostic = "Could not read \(fileURL.lastPathComponent): \(error.localizedDescription)"
                 storageLocked = true
-                errorMessage = "Saved data could not be read. It has not been overwritten; restore a valid backup to continue."
+                backup = .initial
             }
         } else {
             backup = .initial

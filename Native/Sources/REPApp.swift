@@ -23,6 +23,9 @@ struct REPApp: App {
 
     var body: some Scene {
         WindowGroup {
+            if let diagnostic = store.recoveryDiagnostic {
+                REPSaveRecoveryView(rawData: store.recoveryData, diagnostic: diagnostic)
+            } else {
             TabView(selection: $store.selectedSection) {
                 NavigationStack { REPWorkoutView(store: store) }
                     .tabItem { Label("Workout", systemImage: "dumbbell") }.tag(REPSection.workout)
@@ -43,6 +46,7 @@ struct REPApp: App {
                 Button("OK", role: .cancel) { store.errorMessage = nil }
             } message: {
                 Text(store.errorMessage ?? "")
+            }
             }
         }
     }
