@@ -30,7 +30,7 @@ struct REPWorkoutView: View {
             Button("Keep current weight", role: .cancel) { deloadExercise = nil }
         } message: { Text("Only remaining working sets change. Completed sets and history are kept.") }
         .sensoryFeedback(.selection, trigger: hapticTick)
-        .confirmationDialog("Delete logged set?", isPresented: Binding(get: { pendingDeleteID != nil }, set: { if !$0 { pendingDeleteID = nil } }), titleVisibility: .visible, presenting: pendingDeleteID) { id in
+        .alert("Delete logged set?", isPresented: Binding(get: { pendingDeleteID != nil }, set: { if !$0 { pendingDeleteID = nil } }), presenting: pendingDeleteID) { id in
             Button("Delete logged set", role: .destructive) {
                 removeSet(id)
                 pendingDeleteID = nil

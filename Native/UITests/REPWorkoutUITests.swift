@@ -13,11 +13,6 @@ final class REPWorkoutUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Workout"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["Appearance"].waitForExistence(timeout: 5))
-        // SwiftUI Menu exposes a nested AX button whose isHittable can be false.
-        // Verify the actual screen touch and resulting menu instead.
-        app.buttons["Appearance"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["System"].waitForExistence(timeout: 3))
-        app.buttons["System"].tap()
         addUIInterruptionMonitor(withDescription: "Notification permission") { alert in
             if alert.buttons["Allow"].exists { alert.buttons["Allow"].tap(); return true }
             return false
@@ -68,6 +63,15 @@ final class REPWorkoutUITests: XCTestCase {
         XCTAssertEqual(button.value as? String, "Logged \(reps)")
     }
 
+    func testNavigationMenuWorksAfterActiveWorkoutRelaunch() {
+        launch(); start(); app.terminate(); launch(keep: true)
+        // Menu's nested accessibility button may report isHittable=false;
+        // use a real touch and verify the resulting native menu.
+        app.buttons["Appearance"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["System"].waitForExistence(timeout: 3))
+        app.buttons["System"].tap()
+        XCTAssertTrue(app.buttons["workout.finish"].exists)
+    }
     private func menuAction(_ name: String) {
         let button = app.buttons[name]
         XCTAssertTrue(button.waitForExistence(timeout: 3)); button.tap()
