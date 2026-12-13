@@ -11,6 +11,9 @@ final class REPTests: XCTestCase {
             if incomplete.isEmpty { XCTAssertNil(REPNumber.parse(incomplete)) }
             else { XCTAssertTrue(REPNumber.normalized(incomplete) == incomplete) }
         }
+        var backup = REPBackup.initial
+        backup.history = [REPWorkout(startedAt: 1, exercises: [REPWorkoutExercise(exerciseId: "e", name: "Lift", targetSets: 1, targetReps: "8–12", sets: [REPSet(weight: "7,", reps: "8", status: .completed)])])]
+        XCTAssertNoThrow(try backup.validated(), "An in-progress decimal must not lock out the entire save")
     }
 
     @MainActor func testCommaDecimalSaveRecoversWithoutChangingIdentityOrHistory() throws {
