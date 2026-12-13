@@ -137,3 +137,33 @@ Delivery: [direct IPA](https://github.com/dadzinh0/REP/releases/download/v2.3/RE
 - Personal JSON remained local and was not committed or uploaded. No personal backup was used as a public workflow artifact.
 
 Install using the same Sideloadly Apple ID and bundle settings over the existing installation, without uninstalling. Physical iPhone installation/container continuity, locked-device notification delivery under actual permissions/Focus settings and extended battery behavior remain hardware checks. No physical-device result is claimed.
+
+## V2.3.1 — verified UX hotfix (2026-12-13)
+
+[Final workflow 49066836653](https://github.com/dadzinh0/REP/actions/runs/49066836653), tested source `852ae4b9cc07a21d4d5a147a5b3ae5b8f143c91f`: **35 unit tests and all 11 iPhone 11 simulator UI scenarios passed**, then Release ARM64 build, packaging and launch-screen/bundle checks passed. Native list rows provide swipe actions with stable set IDs. The app retains three tabs and the existing data/backup schema.
+
+### Problems found and corrections
+
+- Weight targets were 28 points wide; rep targets were 32. All adjustment controls are now at least 44 by 44 points with larger symbols. A simulator test reproduced four rapid SwiftUI taps registering only three changes. Workout adjustments now use native UIButton touch-up-inside events with selection haptics. The real UI tests verify four rapid taps, exact resulting values, edge touches, target bounds and persistence after immediate termination.
+- Clear set was attached to the completion button rather than the stable row; outside-tap observation was always active, and clearing also reset entered reps to the lower target. Row context actions now resolve the current set by ID, independently of the completion button's disabled state. Outside-tap observation is restricted to active text focus and excludes controls/accessibility buttons. Clear changes only completion state, preserves weight/reps/IDs, immediately persists, and cancels only the owning timer/notification. The actual long-press circle menu was exercised while the keyboard was open, followed by clearing, relaunch, re-logging and clearing a different set with an unchanged paused timer.
+- Set removal previously left its timer behind and had no active-workout UI. Native swipe-left and long-press deletion now work. Pending deletion is immediate; logged/failed sets require a native alert. A confirmation-dialog transition from a closing context menu was intermittently ineffective; the native alert passed the final actual interaction tests, including cancellation and confirmation. Working-set count/numbering update without editing the program. Warm-up removal preserves working-set targets. Legacy timers are associated with their remaining set ID before renumbering; unrelated timers retain their deadline/paused remainder.
+- Native swipe buttons require automatic styling; an inherited plain style initially prevented revealing them. The action has explicit automatic styling, with full-swipe disabled to prevent accidental deletion.
+- Simulator keyboard-drag tests now target the native collection view. A timer snapshot comparison was corrected to use sorted JSON keys; no production timer values were changed for that test correction.
+- Screenshot review prompted a stable root container and removal of a custom top-content margin so native navigation safe areas are respected. Navigation-menu access after active-workout relaunch is verified with a real coordinate touch and the resulting theme menu. A nested SwiftUI Menu accessibility button can report isHittable=false despite receiving that touch; the test checks actual behavior. Final screenshots show the navigation bar and all adjustment controls correctly positioned.
+
+### Validation scope
+
+The complete previous regression suite passed: equipment/increments/available weights, persistent notes, calculators, progression/deload, history editing/resumption, records/volume, decimal-comma/point and incomplete input, recovery/raw export, backups, keyboard dismissal, rest timer lifecycle and energy schedule. Additional unit tests verify preserved values, pending status, zero cleared-set volume/progression contribution, unchanged program targets, rapid exact adjustments, and modern/legacy/warm-up timer ownership. UI tests exercise the actual context menus, swipe actions, alert cancellation/confirmation, correct completed/planned counts, re-logging and immediate termination/reopening. No personal JSON was committed or uploaded. Native model/backup decoder files were not changed by this hotfix.
+
+### Delivered IPA
+
+[Direct IPA download](https://github.com/dadzinh0/REP/releases/download/v2.3.1/REP-2.3.1-unsigned-arm64.ipa) · [Release v2.3.1](https://github.com/dadzinh0/REP/releases/tag/v2.3.1).
+
+- Version **2.3.1**, build **25**; **797,283 bytes**.
+- SHA-256: `a346af0351e643c3f6328ce08d6e1ea07b17a57ba53088b7762c2389418578c3`.
+- Runner checksum, local verification, Release asset digest and fresh anonymous download all match.
+- Compiled bundle **com.rep.workout**, dictionary-valued native UILaunchScreen, thin ARM64 executable with iOS device platform 2.
+- Local destinations: `REP-2.3.1-unsigned-arm64.ipa` and the existing `REP-unsigned-arm64.ipa`.
+- Final xcresult/screenshots retained under ignored `Native/build/v231-delivery-evidence`. Earlier candidates were withheld until the final complete suite and visual checks passed. One superseded workflow was cancelled early; all runs used the existing standard public macOS runner. GitHub budget, spending limits and workflow billing configuration were not changed.
+
+Install over REP using the same Sideloadly Apple ID and bundle settings; do not uninstall. Physical iPhone haptic feel, locked-device notification delivery under actual permissions/Focus settings and extended battery behavior remain hardware checks. Simulator validation does not claim those physical-device results.
