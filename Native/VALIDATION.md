@@ -116,3 +116,24 @@ Existing data paths, backup compatibility, three tabs, offline functionality and
 - Local copy: `C:\Users\dadzie\Documents\REP\REP-2.2.1-unsigned-arm64.ipa`.
 
 The app writes canonical valid numeric values, accepts both decimal separators and leaves incomplete user-entered text available for continued editing without invalidating the save. On-device update/install validation against the user's actual container remains a physical-device check; simulator migration/regression and Release build validation passed. GitHub spending limits were not changed.
+
+## V2.3 — quick weights and equipment (2026-12-13)
+
+[Final workflow 49056729716](https://github.com/dadzinh0/REP/actions/runs/49056729716), tested commit `febf6f0aa7c299afbd77508ecfc22c76d3e584a3`: **32 unit tests and all 7 iPhone 11 simulator UI scenarios passed**, followed by successful Release ARM64 build and packaging. Existing standard public macOS runner and GitHub budget/settings were unchanged.
+
+Changes include direct minus/plus weight controls, discrete available-weight selection, configurable loadable EZ/fixed barbell/weighted bodyweight categories, and equipment defaults that can be explicitly selected without replacing existing increments. Program and Workout equipment settings persist through backups and reopening. Confirmed gym mappings apply once to existing unconfigured exercise definitions, separately from general inference; manual equipment wins. Working weights and set records are not changed by this metadata migration. Plate calculator visibility follows equipment type. Existing names, including Seated Calf Raise, remain unchanged.
+
+Validation covered comma/point and incomplete numeric input, recovery/raw export, equipment defaults/inference/manual overrides, persistence, backups, rapid adjustments, pending-set application without changing completed sets, timer independence, notes, progression/deload, history editing/resumption and charts/volume. UI evidence includes quick adjustments surviving immediate termination and reopening with an unchanged paused countdown. The exported iPhone 11 quick-weight screenshot was visually inspected for alignment and available width.
+
+Two earlier runs exposed a test fixture indexing the empty starter program, unreliable simulator text entry in the Notes test, and a genuine lost quick adjustment when termination preceded the existing 400 ms text debounce. The fixture now locates the intended exercise; Notes input is entered character by character and checked before saving. Quick-button adjustments now flush immediately, while manual text entry keeps its debounce. The final complete suite passed after these corrections. No production Notes behavior was changed.
+
+Delivery: [direct IPA](https://github.com/dadzinh0/REP/releases/download/v2.3/REP-2.3-unsigned-arm64.ipa) · [release v2.3](https://github.com/dadzinh0/REP/releases/tag/v2.3).
+
+- Version **2.3**, build **24**, **750,598 bytes**; bundle **com.rep.workout**.
+- SHA-256: `14e5046adcdbe4f0a2171317051bfeb98fcef885421b9bbd639bb2f050cddbc3`.
+- Runner, local verified IPA, Release asset digest and a fresh anonymous download all match.
+- Compiled Info.plist contains dictionary-valued UILaunchScreen; executable is thin ARM64 with iOS device platform 2.
+- Local copies: `REP-2.3-unsigned-arm64.ipa` and the existing `REP-unsigned-arm64.ipa` destination. Simulator evidence retained under ignored `Native/build/v23-evidence`.
+- Personal JSON remained local and was not committed or uploaded. No personal backup was used as a public workflow artifact.
+
+Install using the same Sideloadly Apple ID and bundle settings over the existing installation, without uninstalling. Physical iPhone installation/container continuity, locked-device notification delivery under actual permissions/Focus settings and extended battery behavior remain hardware checks. No physical-device result is claimed.
