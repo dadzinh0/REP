@@ -118,11 +118,11 @@ final class REPWorkoutUITests: XCTestCase {
         let loggedRow = app.cells.containing(.button, identifier: "set.log.bench.0").firstMatch
         loggedRow.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).press(forDuration: 0.05, thenDragTo: loggedRow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
         menuAction("Delete")
-        XCTAssertTrue(app.buttons["set.confirmDelete"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.alerts.buttons["Delete logged set"].waitForExistence(timeout: 3))
         app.buttons["Cancel"].tap(); logged(0, 10)
         XCTAssertTrue(app.buttons["timer.pause"].exists)
         app.buttons["set.log.bench.0"].press(forDuration: 1.1); menuAction("Delete set")
-        app.buttons["set.confirmDelete"].tap()
+        app.alerts.buttons["Delete logged set"].tap()
         XCTAssertEqual(app.staticTexts["workout.progress"].label, "0 of 1 sets")
         XCTAssertFalse(app.buttons["timer.pause"].exists)
         app.terminate(); launch(keep: true)
