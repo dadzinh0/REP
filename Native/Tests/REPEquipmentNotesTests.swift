@@ -14,7 +14,39 @@ final class REPEquipmentNotesTests: XCTestCase {
         for (name, expected) in cases { XCTAssertEqual(REPEquipment.infer(name: name), expected, name) }
         let corrected = REPExercise(name: "Bench Press", equipment: .selectorizedMachine)
         XCTAssertEqual(corrected.resolvedEquipment, .selectorizedMachine)
-        XCTAssertEqual(REPEquipment.allCases.filter(\.usesPlates), [.barbell, .smithMachine, .plateLoadedMachine])
+        XCTAssertEqual(REPEquipment.allCases.filter(\.usesPlates), [.ezBar, .barbell, .smithMachine, .plateLoadedMachine])
+    }
+    func testNewEquipmentDefaultsAndDiscreteBackup() throws {
+        XCTAssertEqual(REPEquipment.infer(name: "EZ-Bar Curl"), .ezBar)
+        XCTAssertEqual(REPEquipment.infer(name: "Fixed barbell curl"), .fixedBarbell)
+        XCTAssertFalse(REPEquipment.weightedBodyweight.usesPlates)
+        XCTAssertFalse(REPEquipment.fixedBarbell.usesPlates)
+        XCTAssertEqual(REPEquipment.dumbbell.defaultIncrement, 2)
+        XCTAssertEqual(REPEquipment.selectorizedMachine.defaultIncrement, 5)
+        XCTAssertEqual(REPEquipment.bodyweight.defaultIncrement, 0)
+        var exercise = REPExercise(id: "e", name: "Curl", equipment: .fixedBarbell)
+        exercise.availableWeights = [5, 7.5, 10]
+        let decoded = try JSONDecoder().decode(REPExercise.self, from: JSONEncoder().encode(exercise))
+        XCTAssertEqual(decoded.availableWeights, [5, 7.5, 10])
+        XCTAssertEqual(decoded.id, "e")
+    }
+    @MainActor func testRapidWeightAdjustmentPreservesTimerAndCompletedSets() throws {
+        let store = self.store()
+        store.startWorkout(day: store.activeProgram!.days[0])
+        store.saveAvailableWeights(exerciseID: "lift", weights: [5, 7.5, 10])
+        store.updateSet(exerciseIndex: 0, setIndex: 0, weight: "5")
+        let before = try JSONEncoder().encode(store.activeWorkout!.timer)
+        store.adjustWeight(exerciseIndex: 0, setIndex: 0, direction: 1)
+        XCTAssertEqual(store.activeWorkout!.exercises[0].sets[0].weight, "7.5")
+        store.adjustWeight(exerciseIndex: 0, setIndex: 0, direction: 1)
+        store.adjustWeight(exerciseIndex: 0, setIndex: 0, direction: 1)
+        XCTAssertEqual(store.activeWorkout!.exercises[0].sets[0].weight, "10")
+        store.adjustWeight(exerciseIndex: 0, setIndex: 0, direction: -1)
+        XCTAssertEqual(store.activeWorkout!.exercises[0].sets[0].weight, "7.5")
+        XCTAssertEqual(try JSONEncoder().encode(store.activeWorkout!.timer), before)
+        XCTAssertEqual(store.activeWorkout!.exercises[0].sets[0].status, .pending)
+        let restored = try REPBackupCodec.decode(store.backupData())
+        XCTAssertEqual(restored.programs[0].days[0].exercises[0].availableWeights, [5, 7.5, 10])
     }
     func testZeroAndCustomStartingResistance() throws {
         XCTAssertEqual(REPEquipment.barbell.startingResistance(override: nil, barWeight: 20), 20)

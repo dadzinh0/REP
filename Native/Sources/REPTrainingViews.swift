@@ -124,6 +124,7 @@ struct REPExerciseToolsView: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var editing: Bool
     @State private var weight: Double
+    @State private var availableText: String = ""
     @State private var increment: Double
     @State private var options: REPTrainingOptions
     @State private var plateResult: REPTraining.PlateResult?
@@ -183,7 +184,12 @@ struct REPExerciseToolsView: View {
                 if tool == "weight" || tool == "plates" {
                     Section("Equipment") {
                         REPEquipmentFields(equipment: $equipment, customResistance: $customResistance, resistance: $resistance, unit: store.unit, focus: $editing)
+                        TextField("Available weights, separated by semicolons", text: $availableText)
+                            .focused($editing).accessibilityIdentifier("equipment.availableWeights")
+                        Text("Optional: 5; 7,5; 10. Quick buttons select the next available weight.").font(.footnote).foregroundStyle(.secondary)
+                        HStack { Text("Quick weight increment"); TextField("Increment", value: $increment, format: .number).keyboardType(.decimalPad).focused($editing) }
                         Button("Save equipment") {
+                            store.saveAvailableWeights(exerciseID: exerciseID, weights: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) })
                             store.saveEquipment(exerciseID: exerciseID, equipment: equipment, startingResistance: equipment.usesPlates && customResistance ? resistance : nil)
                             editing = false
                         }.disabled(!validResistance).accessibilityIdentifier("equipment.save")
@@ -241,6 +247,7 @@ struct REPExerciseToolsView: View {
             }
             .task(id: tool) { if tool == "plates" { calculate() } }
             .onChange(of: weight) { _, _ in plateResult = nil }
+            .onAppear { availableText = (store.definition(for: exerciseID)?.availableWeights ?? []).map { REPTraining.number($0) }.joined(separator: "; ") }
             .onChange(of: equipment) { _, value in plateResult = nil; if tool == "plates" && !value.usesPlates { tool = "weight" } }
             .onChange(of: resistance) { _, _ in plateResult = nil }
             .onChange(of: customResistance) { _, _ in plateResult = nil }

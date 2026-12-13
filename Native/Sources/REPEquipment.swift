@@ -1,10 +1,14 @@
 import Foundation
 
 enum REPEquipment: String, Codable, CaseIterable, Identifiable {
+    case ezBar, fixedBarbell, weightedBodyweight
     case barbell, dumbbell, smithMachine, plateLoadedMachine, selectorizedMachine, cable, bodyweight, other
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .ezBar: "Loadable EZ bar"
+        case .fixedBarbell: "Fixed-weight barbell"
+        case .weightedBodyweight: "Weighted bodyweight"
         case .barbell: "Barbell"
         case .dumbbell: "Dumbbell"
         case .smithMachine: "Smith machine"
@@ -15,11 +19,21 @@ enum REPEquipment: String, Codable, CaseIterable, Identifiable {
         case .other: "Other"
         }
     }
-    var usesPlates: Bool { self == .barbell || self == .smithMachine || self == .plateLoadedMachine }
+    var usesPlates: Bool { self == .ezBar || self == .barbell || self == .smithMachine || self == .plateLoadedMachine }
     func startingResistance(override: Double?, barWeight: Double) -> Double { override ?? (self == .barbell ? barWeight : 0) }
+    var defaultIncrement: Double {
+        switch self {
+        case .dumbbell: 2
+        case .selectorizedMachine, .plateLoadedMachine, .fixedBarbell: 5
+        case .bodyweight: 0
+        default: 2.5
+        }
+    }
     static func infer(name: String, loadType: String? = nil) -> Self {
         let text = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX")).lowercased()
         let words = Set(text.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty })
+        if text.contains("fixed") && text.contains("bar") { return .fixedBarbell }
+        if text.contains("ez-bar") || text.contains("ez bar") { return .ezBar }
         if text.contains("smith") { return .smithMachine }
         if text.contains("dumbbell") || text.contains("dumbell") || words.contains("db") { return .dumbbell }
         if text.contains("plate-loaded") || text.contains("plate loaded") || text.contains("plateloaded") { return .plateLoadedMachine }

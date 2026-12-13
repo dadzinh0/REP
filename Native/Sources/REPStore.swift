@@ -32,6 +32,14 @@ final class REPStore: ObservableObject {
                     backup = try REPBackupCodec.decode(original)
                     let before = try REPBackupCodec.encode(backup)
                     backup.normalizeRecordedNumbers()
+                    // Confirmed setup for pre-existing REP exercises only; explicit equipment wins.
+                    let confirmed: [String: REPEquipment] = ["Overhead Triceps Extension": .cable, "Chest-Supported Row": .plateLoadedMachine, "EZ-Bar Curl": .ezBar, "Hammer Curl": .dumbbell, "Wrist Curl": .fixedBarbell, "Hyperextension": .weightedBodyweight, "Neutral-Grip Row": .cable, "Machine Lateral Raise": .selectorizedMachine]
+                    for p in backup.programs.indices { for d in backup.programs[p].days.indices { for e in backup.programs[p].days[d].exercises.indices {
+                        if backup.programs[p].days[d].exercises[e].equipment == nil, let type = confirmed[backup.programs[p].days[d].exercises[e].name] {
+                            backup.programs[p].days[d].exercises[e].equipment = type
+                        }
+                    } } }
+
                     let after = try REPBackupCodec.encode(backup)
                     if before != after { try after.write(to: fileURL, options: .atomic) }
                 }
@@ -166,6 +174,7 @@ final class REPStore: ObservableObject {
             var item = REPWorkoutExercise(exerciseId: exercise.id, name: exercise.name, muscle: exercise.muscle,
                 targetSets: exercise.sets, targetReps: exercise.reps, rest: exercise.rest, increment: exercise.increment, sets: sets)
             item.loadType = exercise.loadType
+            item.availableWeights = exercise.availableWeights
             item.equipment = exercise.resolvedEquipment
             item.startingResistance = exercise.startingResistance
             item.instructions = exercise.instructions
@@ -336,6 +345,7 @@ final class REPStore: ObservableObject {
                     for d in data.programs[p].days.indices {
                         for e in data.programs[p].days[d].exercises.indices {
                             if let resistance = data.programs[p].days[d].exercises[e].startingResistance { data.programs[p].days[d].exercises[e].startingResistance = REPTraining.convert(resistance, from: oldUnit, to: unit) }
+                            data.programs[p].days[d].exercises[e].availableWeights = data.programs[p].days[d].exercises[e].availableWeights?.map { REPTraining.convert($0, from: oldUnit, to: unit) }
                             data.programs[p].days[d].exercises[e].increment = REPTraining.convert(data.programs[p].days[d].exercises[e].increment, from: oldUnit, to: unit)
                         }
                     }
@@ -511,6 +521,7 @@ extension REPStore {
         if originalUnit != unit {
             for e in workout.exercises.indices {
                 if let resistance = workout.exercises[e].startingResistance { workout.exercises[e].startingResistance = REPTraining.convert(resistance, from: originalUnit, to: unit) }
+                workout.exercises[e].availableWeights = workout.exercises[e].availableWeights?.map { REPTraining.convert($0, from: originalUnit, to: unit) }
                 workout.exercises[e].increment = REPTraining.convert(workout.exercises[e].increment, from: originalUnit, to: unit)
                 for s in workout.exercises[e].sets.indices {
                     if let weight = REPNumber.parse(workout.exercises[e].sets[s].weight) {
@@ -597,3 +608,32 @@ extension REPStore {
     }
 }
 
+
+
+extension REPStore {
+    func adjustWeight(exerciseIndex: Int, setIndex: Int, direction: Int) {
+        guard let workout = activeWorkout, workout.exercises.indices.contains(exerciseIndex) else { return }
+        let exercise = workout.exercises[exerciseIndex]
+        guard exercise.sets.indices.contains(setIndex) else { return }
+        let current = REPNumber.parse(exercise.sets[setIndex].weight) ?? 0
+        let weights = (definition(for: exercise.exerciseId)?.availableWeights ?? exercise.availableWeights ?? []).filter { $0.isFinite && $0 >= 0 }.sorted()
+        let next: Double
+        if !weights.isEmpty {
+            next = direction > 0 ? (weights.first { $0 > current } ?? current) : (weights.last { $0 < current } ?? current)
+        } else { next = max(0, current + Double(direction) * max(0, exercise.increment)) }
+        updateSet(exerciseIndex: exerciseIndex, setIndex: setIndex, weight: REPTraining.number(next))
+    }
+    func saveAvailableWeights(exerciseID: String, weights: [Double]) {
+        let values = Array(Set(weights.filter { $0.isFinite && (0...2000).contains($0) })).sorted()
+        update { data in
+            for p in data.programs.indices { for d in data.programs[p].days.indices {
+                for e in data.programs[p].days[d].exercises.indices where data.programs[p].days[d].exercises[e].id == exerciseID {
+                    data.programs[p].days[d].exercises[e].availableWeights = values
+                }
+            } }
+            if let e = data.activeWorkout?.exercises.firstIndex(where: { $0.exerciseId == exerciseID }) {
+                data.activeWorkout?.exercises[e].availableWeights = values
+            }
+        }
+    }
+}

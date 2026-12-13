@@ -192,6 +192,9 @@ struct REPWorkoutView: View {
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .foregroundStyle(set.status == .completed ? REPBrand.red : .secondary)
                         .frame(width: 28)
+                    Button { store.adjustWeight(exerciseIndex: index, setIndex: setIndex, direction: -1) } label: {
+                        Image(systemName: "minus").font(.caption.bold()).frame(width: 28, height: 44)
+                    }.buttonStyle(.plain).accessibilityLabel("Decrease weight for set \(setIndex + 1)")
                     TextField("—", text: setBinding(exerciseIndex: index, setIndex: setIndex, field: .weight))
                         .accessibilityIdentifier("set.weight." + exercise.exerciseId + ".\(setIndex)")
                         .keyboardType(.decimalPad)
@@ -200,6 +203,9 @@ struct REPWorkoutView: View {
                         .font(.body.monospacedDigit())
                         .padding(.vertical, 9)
                         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 9))
+                    Button { store.adjustWeight(exerciseIndex: index, setIndex: setIndex, direction: 1) } label: {
+                        Image(systemName: "plus").font(.caption.bold()).frame(width: 28, height: 44)
+                    }.buttonStyle(.plain).accessibilityLabel("Increase weight for set \(setIndex + 1)")
                     HStack(spacing: 0) {
                         Button { store.adjustReps(exerciseIndex: index, setIndex: setIndex, by: -1) } label: {
                             Image(systemName: "minus").font(.caption.bold()).frame(width: 32, height: 44)
@@ -248,6 +254,9 @@ struct REPWorkoutView: View {
                 }
                 if store.equipment(for: exercise).usesPlates {
                     Button("Plates") { toolExercise = REPToolContext(exercise: exercise, tool: "plates") }.accessibilityIdentifier("exercise.plates." + exercise.exerciseId)
+                }
+                if store.equipment(for: exercise) == .other {
+                    Button("Set equipment") { toolExercise = REPToolContext(exercise: exercise, tool: "weight") }
                 }
                 Button("Progress") { toolExercise = REPToolContext(exercise: exercise, tool: "progress") }.accessibilityIdentifier("exercise.progress." + exercise.exerciseId)
                 Button("Notes") { notesExercise = exercise }.accessibilityIdentifier("exercise.notes." + exercise.exerciseId)

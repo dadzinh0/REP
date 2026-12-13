@@ -306,6 +306,7 @@ private struct ExerciseEditorSheet: View {
     @State private var reps: String
     @State private var muscle: String
     @State private var rest: Int
+    @State private var availableText: String = ""
     @State private var increment: Double
     @State private var loadType: String
     @State private var equipment: REPEquipment
@@ -322,7 +323,8 @@ private struct ExerciseEditorSheet: View {
         _reps = State(initialValue: exercise?.reps ?? "8–12")
         _muscle = State(initialValue: exercise?.muscle ?? "Other")
         _rest = State(initialValue: exercise?.rest ?? 90)
-        _increment = State(initialValue: exercise?.increment ?? 2.5)
+        _availableText = State(initialValue: (exercise?.availableWeights ?? []).map { REPTraining.number($0) }.joined(separator: "; "))
+        _increment = State(initialValue: exercise?.increment ?? (exercise?.resolvedEquipment.defaultIncrement ?? 2.5))
         _loadType = State(initialValue: exercise?.loadType ?? "weighted")
         let inferred = exercise?.resolvedEquipment ?? .other
         _equipment = State(initialValue: inferred)
@@ -356,6 +358,7 @@ private struct ExerciseEditorSheet: View {
                     }
                 }
                 Section("Equipment") {
+                    TextField("Available weights: 5; 7,5; 10", text: $availableText).focused($editing)
                     REPEquipmentFields(equipment: $equipment, customResistance: $customResistance, resistance: $resistance, unit: store.unit, focus: $editing)
                 }
                 if context.exercise != nil {
@@ -371,7 +374,7 @@ private struct ExerciseEditorSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let exercise = REPExercise(
+                        var exercise = REPExercise(
                             id: context.exercise?.id ?? UUID().uuidString.lowercased(), name: clean,
                             sets: sets, reps: reps.trimmingCharacters(in: .whitespacesAndNewlines),
                             muscle: muscle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Other" : muscle,
@@ -379,6 +382,7 @@ private struct ExerciseEditorSheet: View {
                             increment: max(0, increment), loadType: loadType, equipment: equipment,
                             startingResistance: equipment.usesPlates && customResistance ? resistance : nil, instructions: store.definition(for: context.exercise?.id ?? "")?.instructions ?? context.exercise?.instructions ?? ""
                         )
+                        exercise.availableWeights = availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) }
                         store.saveExercise(exercise, programID: context.programID, dayID: context.dayID)
                         dismiss()
                     }
