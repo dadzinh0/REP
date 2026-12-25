@@ -29,15 +29,17 @@ struct REPLoadRules {
         }
         constrained = !available.isEmpty || equipment.usesPlates
         explicitAvailability = !available.isEmpty
+        canRecommend = equipment != .fixedBarbell || !available.isEmpty
     }
     private let constrained: Bool
     private let explicitAvailability: Bool
+    private let canRecommend: Bool
     func accepts(_ weight: Double) -> Bool {
         weight.isFinite && weight >= minimum - 0.001 && weight <= 2000 &&
         (!explicitAvailability || available.contains { abs($0 - weight) < 0.001 })
     }
     func atOrBelow(_ weight: Double) -> Double? {
-        guard weight.isFinite else { return nil }
+        guard canRecommend, weight.isFinite else { return nil }
         if constrained { return available.last { $0 <= max(minimum, weight) + 0.001 } }
         guard increment > 0 else { return max(minimum, weight) }
         return max(minimum, minimum + floor((weight - minimum) / increment + 0.00001) * increment)
@@ -49,10 +51,17 @@ struct REPLoadRules {
         return max(minimum, min(2000, weight + Double(direction) * max(0, increment)))
     }
     func increased(_ weight: Double) -> Double? {
-        guard increment > 0 else { return nil }
+        guard canRecommend, increment > 0 else { return nil }
         let target = weight + increment
         let result = constrained ? available.first { $0 >= target - 0.001 } : target
         return result.flatMap { $0 > weight && accepts($0) ? $0 : nil }
+    }
+    func reduced(_ weight: Double, percent: Double) -> Double? {
+        guard percent.isFinite, percent > 0, percent <= 50,
+              let result = atOrBelow(weight * (1 - percent / 100)), result > 0, result < weight,
+              // Sparse inventories must not turn a modest suggestion into a drastic cut.
+              result >= weight * (1 - min(50, percent + 5) / 100) - 0.001 else { return nil }
+        return result
     }
 }
 
@@ -80,7 +89,7 @@ enum REPSmartProgression {
         guard !pending.isEmpty, pending.allSatisfy({ !$0.isLogged && $0.status == .pending && REPNumber.parse($0.weight).map { abs($0 - baseline) < 0.01 } == true }) else { return nil }
         let days = now.timeIntervalSince(last.date) / 86400
         if options.returnSuggestions, days >= Double(options.returnAfterDays),
-           let lower = rules.atOrBelow(baseline * (1 - options.returnReductionPercent / 100)), lower < baseline {
+           let lower = rules.reduced(baseline, percent: options.returnReductionPercent) {
             return REPRecommendation(kind: .returning, weight: lower, title: "↓ Consider a lighter return",
                 explanation: "No logged working sets for \(Int(days)) days. You may have trained without logging. Consider starting lighter and doing fewer working sets while returning to training.")
         }
@@ -92,7 +101,7 @@ enum REPSmartProgression {
                REPTraining.working(performance.exercise).allSatisfy { set in
                    REPNumber.parse(set.weight).map { abs(REPTraining.convert($0, from: performance.unit, to: unit) - baseline) < 0.01 } == true
                }
-           }), let lower = rules.atOrBelow(baseline * (1 - options.reductionPercent / 100)), lower < baseline {
+           }), let lower = rules.reduced(baseline, percent: options.reductionPercent) {
             return REPRecommendation(kind: .deload, weight: lower, title: "↓ Consider a lighter load",
                 explanation: "\(recent.count) fully logged sessions at this load missed the lower rep target. Apply only if a lighter session suits you today.")
         }

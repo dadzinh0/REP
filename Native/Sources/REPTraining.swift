@@ -94,7 +94,7 @@ enum REPTraining {
     static func warmups(weight: Double, unit: String, options: REPTrainingOptions, rules: REPLoadRules? = nil) -> [REPSet] {
         guard weight.isFinite, weight > 0, options.isValid else { return [] }
         let step = unit == "lb" ? options.roundingLb : options.roundingKg
-        return zip(options.warmupPercentages, options.warmupReps).enumerated().compactMap { index, stage in
+        return zip(options.warmupPercentages, options.warmupReps).enumerated().compactMap { index, stage -> REPSet? in
             let (percent, reps) = stage
             let target = floor(weight * percent / 100 / step) * step
             let load: Double

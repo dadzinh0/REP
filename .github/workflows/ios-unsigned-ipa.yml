@@ -35,14 +35,23 @@ jobs:
           xcodebuild test -project REP.xcodeproj -scheme REP -configuration Debug \
             -destination "platform=iOS Simulator,id=$DEVICE_ID" \
             -parallel-testing-enabled NO -resultBundlePath build/TestResults.xcresult \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO | tee build/xcode-test.log
+      - name: Retain simulator build and test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: REP-v2.4-preview-test-log
+          path: Native/build/xcode-test.log
+          retention-days: 1
+          if-no-files-found: ignore
       - name: Build unsigned ARM64 device app
         if: ${{ !cancelled() }}
         working-directory: Native
+        shell: bash
         run: >-
           xcodebuild -project REP.xcodeproj -scheme REP -configuration Release
           -sdk iphoneos -destination 'generic/platform=iOS'
-          -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+          -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO | tee build/xcode-device.log
       - name: Package standard unsigned IPA
         shell: bash
         run: |
@@ -81,5 +90,7 @@ jobs:
           path: |
             Native/build/TestResults.xcresult
             Native/build/TestAttachments
+            Native/build/xcode-test.log
+            Native/build/xcode-device.log
           retention-days: 1
           if-no-files-found: ignore

@@ -505,7 +505,7 @@ extension REPStore {
         }) else { return nil }
         // A changed working weight (including a confirmed deload) suppresses repeat suggestions.
         guard exercise.sets.filter({ !$0.warmup }).allSatisfy({ !$0.isLogged && abs((REPNumber.parse($0.weight) ?? 0) - baseline) < 0.01 }) else { return nil }
-        guard let lower = loadRules(for: exercise).atOrBelow(baseline * (1 - options.reductionPercent / 100)), lower < baseline else { return nil }
+        guard let lower = loadRules(for: exercise).reduced(baseline, percent: options.reductionPercent) else { return nil }
         return lower
     }
 

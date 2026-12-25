@@ -218,6 +218,9 @@ struct REPExerciseToolsView: View {
                         TextField("Available weights, separated by semicolons", text: $availableText)
                             .focused($editing).accessibilityIdentifier("equipment.availableWeights")
                         Text("Optional: 5; 7,5; 10. Quick buttons select the next available weight.").font(.footnote).foregroundStyle(.secondary)
+                        if equipment == .fixedBarbell {
+                            Text("List your fixed bars to enable load recommendations. Manual logging remains available without setup.").font(.footnote).foregroundStyle(.secondary)
+                        }
                         HStack { Text("Quick weight increment"); TextField("Increment", value: $increment, format: .number).keyboardType(.decimalPad).focused($editing) }
                         Button("Use equipment default increment") { increment = REPTraining.convert(equipment.defaultIncrement, from: "kg", to: store.unit) }
                         Button("Save equipment") {
@@ -280,7 +283,7 @@ struct REPExerciseToolsView: View {
             .task(id: tool) { if tool == "plates" { calculate() } }
             .sensoryFeedback(.selection, trigger: controlFeedback)
             .onChange(of: weight) { _, _ in plateResult = nil }
-            .onAppear { availableText = (store.definition(for: exerciseID)?.availableWeights ?? []).map { REPTraining.number($0) }.joined(separator: "; ") }
+            .onAppear { availableText = (store.definition(for: exerciseID)?.availableWeights ?? exercise?.availableWeights ?? []).map { REPTraining.number($0) }.joined(separator: "; ") }
             .onChange(of: equipment) { _, value in plateResult = nil; if tool == "plates" && !value.usesPlates { tool = "weight" } }
             .onChange(of: resistance) { _, _ in plateResult = nil }
             .onChange(of: customResistance) { _, _ in plateResult = nil }
