@@ -7,14 +7,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-v24-preview
+  group: ios-v24-preview-intel-fallback
   cancel-in-progress: true
 
 jobs:
   build:
-    # Standard public-repository Apple Silicon runner with the stable iOS runtime.
+    # Standard public-repository Intel fallback with the stable iOS runtime.
     # The device build below still explicitly targets ARM64 iOS hardware.
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
