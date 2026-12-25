@@ -8,7 +8,7 @@ struct REPHistoryView: View {
     var body: some View {
         List {
             Group {
-                Button { showInsights = true } label: { Label("Records & volume", systemImage: "chart.xyaxis.line") }
+                Button { showInsights = true } label: { Label("Records & volume", systemImage: "chart.xyaxis.line").foregroundStyle(REPDesign.text).frame(minHeight: 44) }
                     .accessibilityIdentifier("history.insights")
                 if store.history.isEmpty {
                     REPEmptyState(title: "No workouts yet", detail: "Finished sessions will be saved here.")
@@ -27,12 +27,12 @@ struct REPHistoryView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(workout.dayName).font(.headline).foregroundStyle(.primary)
                                     Text(workout.programName).font(.caption).foregroundStyle(.secondary)
-                                    Text(summary(workout)).font(.caption).foregroundStyle(.tertiary)
+                                    Text(summary(workout)).font(.caption).foregroundStyle(REPDesign.secondaryText)
                                 }
                                 Spacer(minLength: 4)
                                 Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
                             }
-                            .padding(13)
+                            .padding(.vertical, 12)
 
 
                         }
@@ -44,13 +44,11 @@ struct REPHistoryView: View {
             }
 
         }
+        .listStyle(.plain)
         .modifier(REPScreenStyle())
         .navigationTitle("History")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { showInsights = true } label: { Image(systemName: "chart.xyaxis.line") }.accessibilityLabel("Records and training volume")
-            }
             ToolbarItem(placement: .topBarTrailing) { REPThemeMenu(store: store) }
         }
         .sheet(isPresented: $showInsights) { REPInsightsView(store: store) }

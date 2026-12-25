@@ -35,14 +35,14 @@ struct REPProgramView: View {
                         Button { showRenameProgram = true } label: { Label("Rename program", systemImage: "pencil") }
                     } label: {
                         HStack(spacing: 7) {
-                            Text(program.name).font(.title2.bold()).foregroundStyle(.primary)
+                            Text(program.name).font(.title2.bold()).foregroundStyle(REPDesign.text)
                             Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(REPBrand.red)
                         }
                     }
                     .accessibilityLabel("Select program, current program \(program.name)")
 
                     HStack(spacing: 10) {
-                        Button { showProgramEditor = true } label: { Label("New program", systemImage: "plus") }
+                        Button { showProgramEditor = true } label: { Label("New program", systemImage: "plus").frame(minHeight: 44) }
                         Menu {
                             Button { showTrainingOptions = true } label: { Label("Training options", systemImage: "slider.horizontal.3") }
                             Button { showProgramImport = true } label: { Label("Import plain text", systemImage: "text.alignleft") }
@@ -57,10 +57,11 @@ struct REPProgramView: View {
                         }
                         .accessibilityLabel("Program and backup actions")
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(REPDesign.text)
                     .tint(REPBrand.red)
 
-                    Button { showTrainingOptions = true } label: { Label("Training options", systemImage: "slider.horizontal.3") }
+                    Button { showTrainingOptions = true } label: { Label("Training options", systemImage: "slider.horizontal.3").foregroundStyle(REPDesign.text).frame(minHeight: 44) }
                         .accessibilityIdentifier("program.training")
                     ForEach(program.days) { day in
                         dayCard(day, program: program)
@@ -70,7 +71,7 @@ struct REPProgramView: View {
                         Label("Add day", systemImage: "plus")
                             .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 13)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.plain).foregroundStyle(REPDesign.text)
                 } else {
                     REPEmptyState(title: "Create your program", detail: "Add training days and exercises that fit your routine.")
                     Button("Create program") { showProgramEditor = true }
@@ -84,6 +85,7 @@ struct REPProgramView: View {
             }
 
         }
+        .listStyle(.plain)
         .modifier(REPScreenStyle())
         .navigationTitle("Program")
         .navigationBarTitleDisplayMode(.inline)

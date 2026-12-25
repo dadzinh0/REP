@@ -3,6 +3,8 @@ import SwiftUI
 enum REPDesign {
     static let canvas = Color(uiColor: .systemBackground)
     static let field = Color(uiColor: .secondarySystemBackground)
+    static let text = Color(uiColor: .label)
+    static let secondaryText = Color(uiColor: .secondaryLabel)
     static let inset: CGFloat = 16
     static let gap: CGFloat = 8
     static let radius: CGFloat = 10

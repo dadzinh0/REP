@@ -296,7 +296,7 @@ struct REPWorkoutView: View {
                     Label("Add set", systemImage: "plus").font(.subheadline.weight(.medium)).frame(minHeight: 44)
                 }.buttonStyle(.plain).accessibilityIdentifier("set.add." + exercise.exerciseId)
                 Spacer()
-                Text("\(exercise.rest)s rest").font(.caption).foregroundStyle(.secondary)
+                    Text("\(exercise.rest)s rest").font(.caption).foregroundStyle(REPDesign.secondaryText)
             }
             .foregroundStyle(REPBrand.red)
             ViewThatFits(in: .horizontal) {
