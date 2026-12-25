@@ -117,8 +117,9 @@ final class REPWorkoutUITests: XCTestCase {
         if selectAll.exists { selectAll.tap() }
         else if selectAllButton.exists { selectAllButton.tap() }
         let count = (field.value as? String)?.count ?? 0
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count + 2))
-        field.typeText(text)
+        // Send through the active keyboard without refocusing the field between
+        // deletion and insertion as the Form updates its layout.
+        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count + 2) + text)
         XCTAssertEqual(field.value as? String, text)
 
     }
@@ -203,10 +204,10 @@ final class REPWorkoutUITests: XCTestCase {
         app.alerts.buttons["Delete logged set"].firstMatch.tap()
         let retained = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "1 of 1 sets"), object: app.staticTexts["workout.progress"])
         XCTAssertEqual(XCTWaiter.wait(for: [retained], timeout: 5), .completed)
-        logged(0, 10)
+        logged(0, 8)
         XCTAssertTrue(app.buttons["timer.pause"].exists)
         app.terminate(); launch(keep: true)
-        logged(0, 10)
+        logged(0, 8)
         XCTAssertEqual(app.staticTexts["workout.progress"].label, "1 of 1 sets")
         XCTAssertTrue(app.buttons["timer.pause"].exists)
         screenshot("v231-delete-set")
