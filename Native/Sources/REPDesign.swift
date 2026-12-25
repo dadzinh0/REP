@@ -49,7 +49,10 @@ struct REPDecimalField: View {
         }))
         .keyboardType(.decimalPad).focused(focus).frame(minHeight: 44)
         .onChange(of: value) { _, number in
-            if number.isFinite, number >= 0, REPNumber.parse(text) != number {
+            // SwiftUI can deliver an earlier value after the next keystroke.
+            // While focused, the raw text owns the draft, including a trailing
+            // decimal separator. Reconcile external changes when not editing.
+            if !focus.wrappedValue, number.isFinite, number >= 0, REPNumber.parse(text) != number {
                 text = Self.display(number); lastValid = number
             }
         }

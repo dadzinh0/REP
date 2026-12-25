@@ -12,6 +12,7 @@ struct REPWorkoutView: View {
     @State private var deloadWeight = 0.0
     @State private var hapticTick = 0
     @State private var pendingDeleteID: String?
+    @State private var showingDeleteAlert = false
     @State private var confirmFinish = false
     @State private var confirmDiscard = false
 
@@ -35,13 +36,13 @@ struct REPWorkoutView: View {
             Button("Keep current weight") { deloadExercise = nil }
         } message: { _ in Text("Only remaining working sets change. Completed sets and history are kept.") }
         .sensoryFeedback(.selection, trigger: hapticTick)
-        .alert("Delete logged set?", isPresented: Binding(get: { pendingDeleteID != nil }, set: { if !$0 { pendingDeleteID = nil } }), presenting: pendingDeleteID) { id in
+        .alert("Delete logged set?", isPresented: $showingDeleteAlert) {
             Button("Delete logged set", role: .destructive) {
-                removeSet(id)
+                if let id = pendingDeleteID { removeSet(id) }
                 pendingDeleteID = nil
             }.accessibilityIdentifier("set.confirmDelete")
             Button("Cancel", role: .cancel) { pendingDeleteID = nil }
-        } message: { _ in Text("This removes the recorded set from today’s workout only.") }
+        } message: { Text("This removes the recorded set from today’s workout only.") }
         .onChange(of: focusedField) { _, _ in store.flushPendingSave() }
         .navigationTitle("Workout")
         .navigationBarTitleDisplayMode(.inline)
@@ -377,7 +378,10 @@ struct REPWorkoutView: View {
     private func requestDelete(_ id: String) {
         guard let (e, s) = location(id), let workout = store.activeWorkout else { return }
         focusedField = nil
-        if workout.exercises[e].sets[s].isLogged { pendingDeleteID = id }
+        if workout.exercises[e].sets[s].isLogged {
+            pendingDeleteID = id
+            showingDeleteAlert = true
+        }
         else { removeSet(id) }
     }
     private func removeSet(_ id: String) {
