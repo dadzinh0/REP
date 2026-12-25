@@ -80,10 +80,7 @@ struct REPWorkoutView: View {
                         ForEach(program.days) { day in
                             Button { store.startWorkout(day: day) } label: {
                                 HStack(spacing: 14) {
-                                    ZStack {
-                                        RoundedRectangle(cornerRadius: 12).fill(REPBrand.red.opacity(0.10))
-                                        Image(systemName: "play.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(REPBrand.red)
-                                    }
+                                    Image(systemName: "play.fill").font(.body.weight(.semibold)).foregroundStyle(REPBrand.red)
                                     .frame(width: 44, height: 44)
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(day.name).font(.headline).foregroundStyle(.primary)
@@ -93,9 +90,7 @@ struct REPWorkoutView: View {
                                     Spacer()
                                     Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
                                 }
-                                .padding(12)
-                                .background(.background, in: RoundedRectangle(cornerRadius: 18))
-                                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.quaternary, lineWidth: 1))
+                                .padding(.vertical, REPDesign.gap)
                             }
                             .accessibilityIdentifier("workout.start." + day.id)
                             .buttonStyle(.plain)
@@ -107,11 +102,11 @@ struct REPWorkoutView: View {
                     REPEmptyState(title: "Create a program", detail: "Your workouts will appear here.")
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, REPDesign.inset)
             .padding(.top, 18)
             .padding(.bottom, 24)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(REPDesign.canvas)
     }
 
     private func activeWorkout(_ workout: REPWorkout) -> some View {
@@ -135,11 +130,10 @@ struct REPWorkoutView: View {
                         Text("\(completed) of \(planned) sets").font(.headline).accessibilityIdentifier("workout.progress")
                     }
                     Spacer()
-                    Button("Finish") { confirmFinish = true }.buttonStyle(.plain).accessibilityIdentifier("workout.finish")
+                    Button { confirmFinish = true } label: { Text("Finish").frame(minWidth: 44, minHeight: 44) }.buttonStyle(.plain).accessibilityIdentifier("workout.finish")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(REPBrand.red)
                 }
-                .padding(12)
-                .background(.background, in: RoundedRectangle(cornerRadius: 16))
+                .padding(.vertical, 4)
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -161,11 +155,11 @@ struct REPWorkoutView: View {
         .contentMargins(.horizontal, 12, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(REPDesign.canvas)
         .background(REPOutsideInputTap(enabled: focusedField != nil) { focusedField = nil })
 
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let timer = workout.timer { restTimer(timer).padding(.horizontal, 12).padding(.vertical, 6).background(.regularMaterial) }
+            if let timer = workout.timer { restTimer(timer).padding(.horizontal, 12).padding(.vertical, 6).background(REPDesign.canvas) }
         }
     }
 
@@ -181,7 +175,7 @@ struct REPWorkoutView: View {
                 }
                 Spacer()
                 Button { focusedField = nil; toolExercise = REPToolContext(exercise: exercise, tool: "weight") } label: {
-                    Image(systemName: "ellipsis.circle").frame(minWidth: 32, minHeight: 32)
+                    Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44)
                 }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Tools for " + exercise.name).accessibilityIdentifier("exercise.tools." + exercise.exerciseId)
             }
             if let previous {
@@ -190,13 +184,12 @@ struct REPWorkoutView: View {
                     .lineLimit(2)
             }
 
-            if let reduced = store.deloadWeight(for: exercise) {
+            if let suggestion = store.recommendation(for: exercise), store.deloadWeight(for: exercise) == nil {
+                recommendation(suggestion, exercise: exercise)
+            } else if let reduced = store.deloadWeight(for: exercise), !store.dismissedSuggestions.contains(exercise.exerciseId) {
                 Button("Deload suggested · " + REPTraining.number(reduced) + " " + store.unit) {
                     deloadWeight = reduced; deloadExercise = exercise
                 }.font(.caption.weight(.semibold)).foregroundStyle(REPBrand.red).accessibilityIdentifier("exercise.deload." + exercise.exerciseId)
-            }
-            if store.backup.preferences.training.progression {
-                Text(store.progressionSummary(for: exercise)).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("exercise.progression." + exercise.exerciseId)
             }
             HStack(spacing: 7) {
                 Text("SET").frame(width: 20)
@@ -204,7 +197,7 @@ struct REPWorkoutView: View {
                 Text("REPS").frame(width: 128)
                 Text("DONE").frame(width: 44)
             }
-            .font(.system(size: 9, weight: .bold, design: .rounded)).tracking(0.8).foregroundStyle(.tertiary)
+            .font(.caption2.weight(.semibold)).tracking(0.8).foregroundStyle(.secondary)
 
             }
             .listRowSeparator(.hidden)
@@ -223,9 +216,10 @@ struct REPWorkoutView: View {
                         .keyboardType(.decimalPad)
                         .focused($focusedField, equals: "weight-\(index)-\(setIndex)")
                         .multilineTextAlignment(.center)
-                        .font(.body.monospacedDigit())
+                        .accessibilityLabel("Weight for set \(setIndex + 1), \(store.unit)")
+                        .font(REPDesign.number)
                         .padding(.vertical, 9)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 9))
+                        .background(REPDesign.field, in: RoundedRectangle(cornerRadius: REPDesign.radius))
                     REPAdjustmentButton(symbol: "plus", label: "Increase weight for set \(setIndex + 1)", identifier: "set.weightPlus." + exercise.exerciseId + ".\(setIndex)") {
                         hapticTick &+= 1; store.adjustWeight(exerciseIndex: index, setIndex: setIndex, direction: 1)
                     }.frame(width: 44, height: 44).disabled(store.equipment(for: exercise) == .bodyweight)
@@ -238,10 +232,11 @@ struct REPWorkoutView: View {
                         .keyboardType(.numberPad)
                         .focused($focusedField, equals: "reps-\(index)-\(setIndex)")
                         .multilineTextAlignment(.center)
-                        .font(.body.monospacedDigit())
+                        .accessibilityLabel("Repetitions for set \(setIndex + 1)")
+                        .font(REPDesign.number)
                         .frame(width: 40)
                         .padding(.vertical, 9)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 9))
+                        .background(REPDesign.field, in: RoundedRectangle(cornerRadius: REPDesign.radius))
                         REPAdjustmentButton(symbol: "plus", label: "Increase reps for set \(setIndex + 1)", identifier: "set.plus." + exercise.exerciseId + ".\(setIndex)") {
                         hapticTick &+= 1; store.adjustReps(exerciseIndex: index, setIndex: setIndex, by: 1)
                     }.frame(width: 44, height: 44)
@@ -270,6 +265,11 @@ struct REPWorkoutView: View {
                     Button("Clear set") { clearSet(set.id) }.accessibilityIdentifier("set.clear")
                     Button("Delete set", role: .destructive) { requestDelete(set.id) }.accessibilityIdentifier("set.delete")
                 }
+                if let message = store.weightValidation[set.id] {
+                    Text(message).font(.footnote).foregroundStyle(.primary)
+                        .accessibilityIdentifier("set.weightError." + set.id)
+                        .listRowSeparator(.hidden)
+                }
             }
 
             VStack(alignment: .leading, spacing: 8) {
@@ -281,7 +281,19 @@ struct REPWorkoutView: View {
                 Text("\(exercise.rest)s rest").font(.caption).foregroundStyle(.secondary)
             }
             .foregroundStyle(REPBrand.red)
-            HStack(spacing: 18) {
+            ViewThatFits(in: .horizontal) {
+            exerciseActions(exercise)
+            VStack(alignment: .leading, spacing: 0) { exerciseActions(exercise, compact: true) }
+            }
+            }
+            .listRowSeparator(.hidden)
+        }
+        .listRowBackground(REPDesign.canvas)
+        .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+    }
+
+    private func exerciseActions(_ exercise: REPWorkoutExercise, compact: Bool = false) -> some View {
+            HStack(spacing: compact ? 8 : 16) {
                 if (exercise.loadType ?? "weighted") == "weighted" {
                     Button("Warm-up") { toolExercise = REPToolContext(exercise: exercise, tool: "warmup") }.accessibilityIdentifier("exercise.warmup." + exercise.exerciseId)
                 }
@@ -295,11 +307,29 @@ struct REPWorkoutView: View {
                 Button("Notes") { notesExercise = exercise }.accessibilityIdentifier("exercise.notes." + exercise.exerciseId)
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-            }.font(.caption.weight(.semibold)).buttonStyle(.plain).foregroundStyle(REPBrand.red)
+            }.font(.caption.weight(.semibold)).buttonStyle(REPQuietActionStyle()).foregroundStyle(.secondary)
+                .frame(minHeight: 44)
+    }
+
+    private func recommendation(_ suggestion: REPRecommendation, exercise: REPWorkoutExercise) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(suggestion.title + " · " + REPTraining.number(suggestion.weight) + " " + store.unit)
+                .font(.subheadline.weight(.medium))
+                .accessibilityIdentifier("exercise.recommendation." + exercise.exerciseId)
+            DisclosureGroup("Why") {
+                Text(suggestion.explanation).font(.footnote).foregroundStyle(.secondary)
+            }.font(.caption).tint(.secondary)
+            if suggestion.kind != .maintain {
+                HStack(spacing: 24) {
+                    Button("Apply suggestion") { store.applyRecommendation(for: exercise) }
+                        .foregroundStyle(REPBrand.red).frame(minHeight: 44)
+                        .accessibilityIdentifier("exercise.applySuggestion." + exercise.exerciseId)
+                    Button("Keep previous weight") { store.ignoreRecommendation(exerciseID: exercise.exerciseId) }
+                        .foregroundStyle(.secondary).frame(minHeight: 44)
+                        .accessibilityIdentifier("exercise.ignoreSuggestion." + exercise.exerciseId)
+                }.font(.caption.weight(.semibold)).buttonStyle(.plain)
             }
-            .listRowSeparator(.hidden)
         }
-        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
     }
 
     private func location(_ id: String) -> (Int, Int)? {
@@ -369,14 +399,14 @@ private struct REPRestTimerView: View {
                     Button { store.adjustRest(by: -30) } label: { Text("−30").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.accessibilityIdentifier("timer.minus").disabled(remaining == 0)
                     Button { store.adjustRest(by: 30) } label: { Text("+30").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.accessibilityIdentifier("timer.plus")
                     if remaining > 0 {
-                        Button(timer.paused ? "Resume" : "Pause") { store.toggleRestPause() }.accessibilityIdentifier("timer.pause")
+                        Button { store.toggleRestPause() } label: { Text(timer.paused ? "Resume" : "Pause").frame(minHeight: 44) }.accessibilityIdentifier("timer.pause")
                     }
-                    Button(remaining == 0 ? "Done" : "Skip") { store.skipRest() }
+                    Button { store.skipRest() } label: { Text(remaining == 0 ? "Done" : "Skip").frame(minWidth: 44, minHeight: 44) }
                 }
                 .font(.subheadline.weight(.semibold)).buttonStyle(.borderless)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(REPBrand.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+            .background(REPDesign.field, in: RoundedRectangle(cornerRadius: REPDesign.radius))
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled

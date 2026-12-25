@@ -20,10 +20,10 @@ struct REPHistoryView: View {
                                     Text(Date(timeIntervalSince1970: workout.startedAt / 1000).formatted(.dateTime.day()))
                                         .font(.title3.bold().monospacedDigit())
                                     Text(Date(timeIntervalSince1970: workout.startedAt / 1000).formatted(.dateTime.month(.abbreviated)))
-                                        .font(.system(size: 9, weight: .bold)).tracking(0.8).foregroundStyle(.secondary).textCase(.uppercase)
+                                        .font(.caption2.weight(.semibold)).tracking(0.8).foregroundStyle(.secondary).textCase(.uppercase)
                                 }
                                 .frame(width: 45, height: 48)
-                                .background(REPBrand.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 11))
+
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(workout.dayName).font(.headline).foregroundStyle(.primary)
                                     Text(workout.programName).font(.caption).foregroundStyle(.secondary)
@@ -33,8 +33,8 @@ struct REPHistoryView: View {
                                 Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
                             }
                             .padding(13)
-                            .background(.background, in: RoundedRectangle(cornerRadius: 16))
-                            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.quaternary, lineWidth: 1))
+
+
                         }
                         .accessibilityIdentifier("history.workout." + workout.id)
                         .buttonStyle(.plain)
@@ -44,7 +44,7 @@ struct REPHistoryView: View {
             }
 
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .modifier(REPScreenStyle())
         .navigationTitle("History")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

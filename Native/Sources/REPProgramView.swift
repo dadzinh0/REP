@@ -53,7 +53,7 @@ struct REPProgramView: View {
                             }
                         } label: {
                             Image(systemName: "ellipsis.circle").font(.title3)
-                                .frame(width: 40, height: 38)
+                                .frame(width: 44, height: 44)
                         }
                         .accessibilityLabel("Program and backup actions")
                     }
@@ -84,7 +84,7 @@ struct REPProgramView: View {
             }
 
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .modifier(REPScreenStyle())
         .navigationTitle("Program")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { REPThemeMenu(store: store) } }

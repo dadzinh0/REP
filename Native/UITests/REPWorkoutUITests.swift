@@ -5,10 +5,11 @@ final class REPWorkoutUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
-    private func launch(_ scenario: String = "ready", keep: Bool = false) {
+    private func launch(_ scenario: String = "ready", keep: Bool = false, theme: String = "system") {
         app = XCUIApplication()
         app.launchArguments = ["-rep-ui-testing"]
         app.launchEnvironment["REP_UI_SCENARIO"] = scenario
+        app.launchEnvironment["REP_UI_THEME"] = theme
         if keep { app.launchEnvironment["REP_UI_KEEP"] = "1" }
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Workout"].waitForExistence(timeout: 15))
@@ -37,6 +38,58 @@ final class REPWorkoutUITests: XCTestCase {
     private func start() {
         app.buttons["workout.start.upper"].tap()
         XCTAssertTrue(app.buttons["set.log.bench.0"].waitForExistence(timeout: 5))
+    }
+    func testV24VisualEvidenceAndNativeTabContinuity() {
+        for theme in ["dark", "light"] {
+            launch(theme: theme)
+            screenshot("v24-workout-" + theme)
+            start()
+            screenshot("v24-active-" + theme)
+            for identifier in ["set.weightMinus.bench.0", "set.weightPlus.bench.0", "set.minus.bench.0", "set.plus.bench.0", "set.log.bench.0"] {
+                let button = app.buttons[identifier]
+                XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+                XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+            }
+            let plus = app.buttons["set.plus.bench.0"]
+            for _ in 0..<10 { plus.tap() }
+            XCTAssertEqual(app.textFields["set.reps.bench.0"].value as? String, "20")
+            app.buttons["set.log.bench.0"].tap(); allowNotifications()
+            let before = app.staticTexts["timer.countdown"].label
+            app.tabBars.buttons["Program"].tap()
+            screenshot("v24-program-" + theme)
+            app.tabBars.buttons["History"].tap()
+            screenshot("v24-history-" + theme)
+            app.tabBars.buttons["Workout"].tap()
+            logged(0, 20)
+            XCTAssertEqual(app.tabBars.buttons.count, 3)
+            XCTAssertTrue(app.staticTexts["timer.countdown"].exists)
+            XCTAssertNotEqual(app.staticTexts["timer.countdown"].label, before)
+            app.terminate()
+        }
+    }
+    func testV24SuggestionsAndEquipmentEvidence() {
+        for scenario in ["smart", "returning"] {
+            launch(scenario, theme: "dark"); start()
+            let suggestion = app.staticTexts["exercise.recommendation.bench"]
+            XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+            screenshot("v24-" + scenario + "-recommendation")
+            app.buttons["exercise.applySuggestion.bench"].tap()
+            XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, scenario == "smart" ? "52.5" : "42.5")
+            XCTAssertFalse(suggestion.exists)
+            app.terminate()
+        }
+        launch(theme: "dark"); start()
+        app.buttons["exercise.tools.bench"].tap()
+        let custom = app.switches["equipment.customResistance"]
+        reveal(custom); custom.tap()
+        for bar in [17, 20] {
+            let preset = app.buttons["equipment.bar\(bar)"]
+            reveal(preset); preset.tap()
+            XCTAssertEqual(app.textFields["equipment.resistance"].value as? String, String(bar))
+            screenshot("v24-equipment-\(bar)kg")
+        }
+        app.buttons["equipment.save"].tap()
+        app.buttons["tools.done"].tap()
     }
     private func finish() {
         let finish = app.buttons["workout.finish"]

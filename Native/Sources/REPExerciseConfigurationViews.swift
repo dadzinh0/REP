@@ -13,6 +13,17 @@ struct REPEquipmentFields: View {
         if equipment.usesPlates {
             HStack { Text("Custom starting resistance"); Spacer(); Toggle("Custom starting resistance", isOn: $customResistance).labelsHidden().fixedSize().accessibilityIdentifier("equipment.customResistance") }
             if customResistance {
+                if equipment == .barbell {
+                    HStack {
+                        Text("Bar presets")
+                        Spacer()
+                        ForEach([17.0, 20.0], id: \.self) { kg in
+                            Button("\(Int(kg)) kg") { resistance = REPTraining.convert(kg, from: "kg", to: unit) }
+                                .buttonStyle(.borderless).frame(minHeight: 44)
+                                .accessibilityIdentifier("equipment.bar\(Int(kg))")
+                        }
+                    }
+                }
                 HStack {
                     Text("Starting resistance")
                     TextField("Resistance", value: $resistance, format: .number).keyboardType(.decimalPad)
@@ -20,7 +31,7 @@ struct REPEquipmentFields: View {
                     Text(unit).foregroundStyle(.secondary)
                 }
             }
-            Text(equipment == .barbell ? "Without an override, use the bar weight from Training options. Enter total weight including the bar." : "Enter total working resistance including the machine’s starting resistance. Without an override, starting resistance is 0; check the machine’s label.")
+            Text(equipment == .barbell ? "This exercise’s bar can differ from the default in Training options. Enter total weight including the bar." : "Starting resistance varies. Leave unconfigured until you check the equipment; enter total resistance including any configured starting resistance.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
     }
@@ -46,6 +57,7 @@ struct REPExerciseNotesView: View {
                         .accessibilityLabel("Exercise instructions").accessibilityIdentifier("notes.text")
                 } header: { Text(name) } footer: { Text("Machine settings, seat height, bench angle, grip or technique. Saved notes carry into future workouts.") }
             }
+            .modifier(REPScreenStyle())
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Exercise notes").navigationBarTitleDisplayMode(.inline)
             .toolbar {

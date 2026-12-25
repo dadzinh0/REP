@@ -15,9 +15,19 @@ struct REPTrainingSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Smart suggestions") {
+                    REPTrainingToggle(title: "Show suggestions", isOn: $options.smartSuggestions, identifier: "settings.smartSuggestions")
+                    REPTrainingToggle(title: "Suggest a lighter return", isOn: $options.returnSuggestions, identifier: "settings.returnSuggestions")
+                    if options.returnSuggestions {
+                        Stepper("After \(options.returnAfterDays) days without logs", value: $options.returnAfterDays, in: 7...180)
+                        Stepper("Consider \(Int(options.returnReductionPercent))% less load", value: $options.returnReductionPercent, in: 5...30)
+                    }
+                    Text("Suggestions are optional. Missing logs do not prove inactivity. Apply a suggestion to change remaining working sets, or keep your own weight.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Section {
                     REPTrainingToggle(title: "Double progression", isOn: $options.progression, identifier: "settings.progression")
-                    Text("Increase the next session’s weight when every working set reaches the upper rep target at the same load. Set each exercise’s increment in its editor; edit any suggested weight during training.")
+                    Text("Automatically prefill the next achievable load when every working set reaches the upper target at the same weight. This existing preference is independent of inline suggestions.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
@@ -25,7 +35,7 @@ struct REPTrainingSettingsView: View {
                     if options.deload {
                         Stepper("After \(options.failureThreshold) missed sessions", value: $options.failureThreshold, in: 1...10)
                         Stepper("Reduce by \(Int(options.reductionPercent))%", value: $options.reductionPercent, in: 1...50, step: 1)
-                        Text("A miss means fewer than the planned working sets, or reps below the lower target. Skipped exercises do not count. You confirm each deload before any weight changes.")
+                        Text("A miss requires a fully logged session below the lower rep target or an explicitly failed set. Unlogged and skipped sets are unknown. You confirm each deload before any weight changes.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -42,6 +52,7 @@ struct REPTrainingSettingsView: View {
                     REPPlateSettings(options: $options, unit: unit, focus: $editing)
                 }
             }
+            .modifier(REPScreenStyle())
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Training options").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -91,6 +102,14 @@ struct REPPlateSettings: View {
     private var bar: Binding<Double> { unit == "kg" ? $options.barKg : $options.barLb }
     private var plates: Binding<[REPPlate]> { unit == "kg" ? $options.platesKg : $options.platesLb }
     var body: some View {
+        if showBar && unit == "kg" {
+            HStack {
+                Text("Bar presets")
+                Spacer()
+                Button("17 kg") { bar.wrappedValue = 17 }.frame(minHeight: 44).buttonStyle(.borderless)
+                Button("20 kg") { bar.wrappedValue = 20 }.frame(minHeight: 44).buttonStyle(.borderless)
+            }
+        }
         if showBar { HStack {
             Text("Barbell")
             TextField("Weight", value: bar, format: .number).keyboardType(.decimalPad).focused(focus).multilineTextAlignment(.trailing)
@@ -149,7 +168,11 @@ struct REPExerciseToolsView: View {
         _tool = State(initialValue: initialTool == "plates" && !inferred.usesPlates ? "weight" : initialTool)
     }
     private var exercise: REPWorkoutExercise? { store.activeWorkout?.exercises.first { $0.exerciseId == exerciseID } }
-    private var warmups: [REPSet] { REPTraining.warmups(weight: weight, unit: store.unit, options: options) }
+    private var loadRules: REPLoadRules {
+        REPLoadRules(equipment: equipment, resistance: customResistance ? resistance : nil, increment: increment,
+                     available: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) }, unit: store.unit, options: options)
+    }
+    private var warmups: [REPSet] { REPTraining.warmups(weight: weight, unit: store.unit, options: options, rules: loadRules) }
     private var starting: Double { equipment.startingResistance(override: customResistance ? resistance : nil, barWeight: store.unit == "kg" ? options.barKg : options.barLb) }
     private var validResistance: Bool { !customResistance || (resistance.isFinite && (0...2000).contains(resistance)) }
     private func calculate() {
@@ -169,15 +192,22 @@ struct REPExerciseToolsView: View {
                 if tool != "progress" {
                     Section("Working weight") {
                         HStack {
-                            Button { controlFeedback &+= 1; weight = REPEquipment.adjustedWeight(weight, direction: -1, increment: increment, available: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) }); editing = false } label: { Image(systemName: "minus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel("Decrease working weight")
+                            Button { controlFeedback &+= 1; weight = loadRules.adjusted(weight, direction: -1); editing = false } label: { Image(systemName: "minus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel("Decrease working weight")
                             TextField("Weight", value: $weight, format: .number).keyboardType(.decimalPad).focused($editing)
                                 .multilineTextAlignment(.center).accessibilityIdentifier("tools.weight")
                             Text(store.unit).foregroundStyle(.secondary)
-                            Button { controlFeedback &+= 1; weight = REPEquipment.adjustedWeight(weight, direction: 1, increment: increment, available: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) }); editing = false } label: { Image(systemName: "plus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel("Increase working weight")
+                            Button { controlFeedback &+= 1; weight = loadRules.adjusted(weight, direction: 1); editing = false } label: { Image(systemName: "plus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel("Increase working weight")
                         }
                         if tool == "weight" {
-                            Button("Use for remaining sets") { store.setWorkingWeight(exerciseID: exerciseID, weight: weight); dismiss() }
-                                .disabled(!weight.isFinite || weight < 0).accessibilityIdentifier("tools.applyWeight")
+                            Button("Use for remaining sets") {
+                                store.saveEquipment(exerciseID: exerciseID, equipment: equipment, startingResistance: equipment.usesPlates && customResistance ? resistance : nil)
+                                store.saveAvailableWeights(exerciseID: exerciseID, weights: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) })
+                                store.setWorkingWeight(exerciseID: exerciseID, weight: weight); dismiss()
+                            }
+                                .disabled(!validResistance || !loadRules.accepts(weight)).accessibilityIdentifier("tools.applyWeight")
+                            if !loadRules.accepts(weight) {
+                                Text("Choose an available weight of at least \(REPTraining.number(loadRules.minimum)) \(store.unit), including starting resistance.").font(.footnote)
+                            }
                             Text("Logged sets stay unchanged. Tap a weight in the workout to edit just that set.").font(.footnote).foregroundStyle(.secondary)
                         }
                     }
@@ -242,7 +272,7 @@ struct REPExerciseToolsView: View {
                             Stepper("After \(options.failureThreshold) missed sessions", value: $options.failureThreshold, in: 1...10)
                             Stepper("Reduce by \(Int(options.reductionPercent))%", value: $options.reductionPercent, in: 1...50)
                         }
-                        Text("A miss is fewer than the planned sets or reps below the lower target. Reps within your range are not a failure. Deloads require confirmation; settings apply across exercises.").font(.footnote).foregroundStyle(.secondary)
+                        Text("Only fully logged, comparable sessions below target count. Unlogged sets and skipped exercises do not count as failure. Apply a suggestion to confirm a reduction.").font(.footnote).foregroundStyle(.secondary)
                     }
                     Section { Button("Records and graphs") { showRecords = true } }
                 }
@@ -260,6 +290,7 @@ struct REPExerciseToolsView: View {
             }
             .onChange(of: increment) { _, value in store.setIncrement(exerciseID: exerciseID, increment: value) }
             .onDisappear { store.flushPendingSave() }
+            .modifier(REPScreenStyle())
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(exercise?.name ?? "Exercise").navigationBarTitleDisplayMode(.inline)
             .toolbar {
