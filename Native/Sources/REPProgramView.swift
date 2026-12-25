@@ -57,7 +57,7 @@ struct REPProgramView: View {
                         }
                         .accessibilityLabel("Program and backup actions")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(REPQuietActionStyle())
                     .foregroundStyle(REPDesign.text)
                     .tint(REPBrand.red)
 
@@ -71,7 +71,7 @@ struct REPProgramView: View {
                         Label("Add day", systemImage: "plus")
                             .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 13)
                     }
-                    .buttonStyle(.plain).foregroundStyle(REPDesign.text)
+                    .buttonStyle(REPQuietActionStyle()).foregroundStyle(REPDesign.text)
                 } else {
                     REPEmptyState(title: "Create your program", detail: "Add training days and exercises that fit your routine.")
                     Button("Create program") { showProgramEditor = true }
@@ -153,7 +153,7 @@ struct REPProgramView: View {
                 Button { dayEditor = DayEditorContext(programID: program.id, day: day) } label: {
                     Image(systemName: "ellipsis").frame(width: 44, height: 44)
                 }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .buttonStyle(REPQuietActionStyle()).foregroundStyle(.secondary)
                 .accessibilityLabel("Edit \(day.name)")
             }
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -179,7 +179,7 @@ struct REPProgramView: View {
                         .padding(.vertical, 5)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(REPQuietActionStyle())
                     .accessibilityIdentifier("program.exercise." + exercise.id)
                     Button { notesExercise = exercise } label: { Text("Notes").frame(minWidth: 44, minHeight: 44) }.font(.caption).foregroundStyle(.secondary).buttonStyle(.borderless).accessibilityIdentifier("program.notes." + exercise.id)
                     }

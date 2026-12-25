@@ -37,7 +37,7 @@ struct REPHistoryView: View {
 
                         }
                         .accessibilityIdentifier("history.workout." + workout.id)
-                        .buttonStyle(.plain)
+                        .buttonStyle(REPQuietActionStyle())
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("Delete", role: .destructive) { store.deleteWorkout(workout.id) } }
                     }
                 }

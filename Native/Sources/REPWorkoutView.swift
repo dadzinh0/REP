@@ -95,7 +95,7 @@ struct REPWorkoutView: View {
                                 .padding(.vertical, REPDesign.gap)
                             }
                             .accessibilityIdentifier("workout.start." + day.id)
-                            .buttonStyle(.plain)
+                            .buttonStyle(REPQuietActionStyle())
                             .disabled(day.exercises.isEmpty)
                             .opacity(day.exercises.isEmpty ? 0.55 : 1)
                         }
@@ -132,7 +132,7 @@ struct REPWorkoutView: View {
                         Text("\(completed) of \(planned) sets").font(.headline).accessibilityIdentifier("workout.progress")
                     }
                     Spacer()
-                    Button { confirmFinish = true } label: { Text("Finish").frame(minWidth: 44, minHeight: 44) }.buttonStyle(.plain).accessibilityIdentifier("workout.finish")
+                    Button { confirmFinish = true } label: { Text("Finish").frame(minWidth: 44, minHeight: 44) }.buttonStyle(REPQuietActionStyle()).accessibilityIdentifier("workout.finish")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(REPBrand.red)
                 }
                 .padding(.vertical, 4)
@@ -178,7 +178,7 @@ struct REPWorkoutView: View {
                 Spacer()
                 Button { focusedField = nil; toolExercise = REPToolContext(exercise: exercise, tool: "weight") } label: {
                     Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44)
-                }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Tools for " + exercise.name).accessibilityIdentifier("exercise.tools." + exercise.exerciseId)
+                }.buttonStyle(REPQuietActionStyle()).foregroundStyle(.secondary).accessibilityLabel("Tools for " + exercise.name).accessibilityIdentifier("exercise.tools." + exercise.exerciseId)
             }
             if let previous {
                 Text("LAST  ·  " + previous.sets.filter { $0.status == .completed && !$0.warmup }.map { "\($0.weight.isEmpty ? "—" : $0.weight) × \($0.reps.isEmpty ? "—" : $0.reps)" }.joined(separator: "   "))
@@ -253,7 +253,7 @@ struct REPWorkoutView: View {
                             .frame(width: 44, height: 44)
                             .background(set.isLogged ? REPBrand.red : REPBrand.red.opacity(0.09), in: Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(REPQuietActionStyle())
                     .disabled(!set.canComplete)
                     .opacity(!set.canComplete ? 0.4 : 1)
                     .accessibilityLabel(set.isLogged ? "Set \(setIndex + 1), \(set.reps) reps. Tap to reduce reps." : "Log set \(setIndex + 1), \(set.reps) reps")
@@ -294,7 +294,7 @@ struct REPWorkoutView: View {
             HStack {
                 Button { store.addSet(exerciseIndex: index) } label: {
                     Label("Add set", systemImage: "plus").font(.subheadline.weight(.medium)).frame(minHeight: 44)
-                }.buttonStyle(.plain).accessibilityIdentifier("set.add." + exercise.exerciseId)
+                }.buttonStyle(REPQuietActionStyle()).accessibilityIdentifier("set.add." + exercise.exerciseId)
                 Spacer()
                     Text("\(exercise.rest)s rest").font(.caption).foregroundStyle(REPDesign.secondaryText)
             }
