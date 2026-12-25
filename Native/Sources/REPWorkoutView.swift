@@ -3,6 +3,7 @@ import SwiftUI
 struct REPWorkoutView: View {
     @ObservedObject var store: REPStore
     @FocusState private var focusedField: String?
+    @Environment(\.dynamicTypeSize) private var dynamicType
     @State private var notesExercise: REPWorkoutExercise?
     @State private var toolExercise: REPToolContext?
     @State private var deloadExercise: REPWorkoutExercise?
@@ -203,11 +204,13 @@ struct REPWorkoutView: View {
             .listRowSeparator(.hidden)
             ForEach(exercise.sets) { set in
                 let setIndex = exercise.sets.firstIndex(where: { $0.id == set.id }) ?? 0
-                HStack(spacing: 2) {
+                let layout = dynamicType.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 2))
+                layout {
                     Text(set.warmup ? "W" : "\(exercise.sets.prefix(setIndex + 1).filter { !$0.warmup }.count)")
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .foregroundStyle(set.status == .completed ? REPBrand.red : .secondary)
                         .frame(width: 20)
+                    HStack(spacing: 2) {
                     REPAdjustmentButton(symbol: "minus", label: "Decrease weight for set \(setIndex + 1)", identifier: "set.weightMinus." + exercise.exerciseId + ".\(setIndex)") {
                         hapticTick &+= 1; store.adjustWeight(exerciseIndex: index, setIndex: setIndex, direction: -1)
                     }.frame(width: 44, height: 44).disabled(store.equipment(for: exercise) == .bodyweight)
@@ -223,6 +226,8 @@ struct REPWorkoutView: View {
                     REPAdjustmentButton(symbol: "plus", label: "Increase weight for set \(setIndex + 1)", identifier: "set.weightPlus." + exercise.exerciseId + ".\(setIndex)") {
                         hapticTick &+= 1; store.adjustWeight(exerciseIndex: index, setIndex: setIndex, direction: 1)
                     }.frame(width: 44, height: 44).disabled(store.equipment(for: exercise) == .bodyweight)
+                    }
+                    HStack(spacing: 2) {
                     HStack(spacing: 0) {
                         REPAdjustmentButton(symbol: "minus", label: "Decrease reps for set \(setIndex + 1)", identifier: "set.minus." + exercise.exerciseId + ".\(setIndex)") {
                         hapticTick &+= 1; store.adjustReps(exerciseIndex: index, setIndex: setIndex, by: -1)
@@ -234,13 +239,13 @@ struct REPWorkoutView: View {
                         .multilineTextAlignment(.center)
                         .accessibilityLabel("Repetitions for set \(setIndex + 1)")
                         .font(REPDesign.number)
-                        .frame(width: 40)
+                        .frame(minWidth: 40)
                         .padding(.vertical, 9)
                         .background(REPDesign.field, in: RoundedRectangle(cornerRadius: REPDesign.radius))
                         REPAdjustmentButton(symbol: "plus", label: "Increase reps for set \(setIndex + 1)", identifier: "set.plus." + exercise.exerciseId + ".\(setIndex)") {
                         hapticTick &+= 1; store.adjustReps(exerciseIndex: index, setIndex: setIndex, by: 1)
                     }.frame(width: 44, height: 44)
-                    }.frame(width: 128)
+                    }.frame(width: dynamicType.isAccessibilitySize ? nil : 128)
                     Button { focusedField = nil; store.toggleSet(exerciseIndex: index, setIndex: setIndex) } label: {
                         Text(set.isLogged ? set.reps : "○")
                             .font(.system(size: 17, weight: .bold))
@@ -254,6 +259,7 @@ struct REPWorkoutView: View {
                     .accessibilityLabel(set.isLogged ? "Set \(setIndex + 1), \(set.reps) reps. Tap to reduce reps." : "Log set \(setIndex + 1), \(set.reps) reps")
                     .accessibilityValue(set.isLogged ? "Logged " + set.reps : "Not logged")
                     .accessibilityIdentifier("set.log." + exercise.exerciseId + ".\(setIndex)")
+                    }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("set.row." + exercise.exerciseId + ".\(setIndex)")

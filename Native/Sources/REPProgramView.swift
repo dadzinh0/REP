@@ -149,7 +149,7 @@ struct REPProgramView: View {
                 Text(day.name.uppercased()).font(.caption.weight(.bold)).tracking(1)
                 Spacer()
                 Button { dayEditor = DayEditorContext(programID: program.id, day: day) } label: {
-                    Image(systemName: "ellipsis").frame(width: 34, height: 30)
+                    Image(systemName: "ellipsis").frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain).foregroundStyle(.secondary)
                 .accessibilityLabel("Edit \(day.name)")
@@ -179,7 +179,7 @@ struct REPProgramView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("program.exercise." + exercise.id)
-                    Button("Notes") { notesExercise = exercise }.font(.caption).foregroundStyle(.secondary).buttonStyle(.borderless).accessibilityIdentifier("program.notes." + exercise.id)
+                    Button { notesExercise = exercise } label: { Text("Notes").frame(minWidth: 44, minHeight: 44) }.font(.caption).foregroundStyle(.secondary).buttonStyle(.borderless).accessibilityIdentifier("program.notes." + exercise.id)
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button("Delete", role: .destructive) { store.deleteExercise(exercise.id, programID: program.id, dayID: day.id) }

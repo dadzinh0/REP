@@ -97,7 +97,11 @@ enum REPTraining {
         return zip(options.warmupPercentages, options.warmupReps).enumerated().compactMap { index, stage in
             let (percent, reps) = stage
             let target = floor(weight * percent / 100 / step) * step
-            let load = rules?.atOrBelow(target) ?? target
+            let load: Double
+            if let rules {
+                guard let achievable = rules.atOrBelow(target) else { return nil }
+                load = achievable
+            } else { load = target }
             guard load > 0, load < weight else { return nil }
             return REPSet(id: "warmup-\(index)", weight: number(load), reps: String(reps), warmup: true)
         }.reduce(into: [REPSet]()) { result, set in

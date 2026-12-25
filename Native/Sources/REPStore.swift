@@ -169,6 +169,8 @@ final class REPStore: ObservableObject {
             let previous = performances(for: exercise.id).last(where: { !$0.exercise.skipped && $0.exercise.sets.contains { !$0.warmup && $0.isLogged && REPNumber.parse($0.weight) != nil } })
             let oldSets = previous.map { REPTraining.working($0.exercise) } ?? []
             let increase = backup.preferences.training.progression && (exercise.loadType ?? "weighted") == "weighted" &&
+                previous.map { $0.exercise.targetSets == exercise.sets && $0.exercise.targetReps == exercise.reps &&
+                    (!backup.preferences.training.returnSuggestions || Date().timeIntervalSince($0.date) < Double(backup.preferences.training.returnAfterDays) * 86400) } == true &&
                 previous.map { REPTraining.reachedUpper($0.exercise, planned: exercise.sets, target: exercise.reps) } == true
             let sets = (0..<exercise.sets).map { index -> REPSet in
                 let source = oldSets.indices.contains(index) ? oldSets[index] : oldSets.last
@@ -511,6 +513,7 @@ extension REPStore {
         guard weight.isFinite, weight >= 0 else { return }
         guard let exercise = activeWorkout?.exercises.first(where: { $0.exerciseId == exerciseID }), loadRules(for: exercise).accepts(weight) else { return }
         dismissedSuggestions.insert(exerciseID)
+        for set in exercise.sets where !set.warmup && set.status == .pending { weightValidation[set.id] = nil }
         update { data in
             guard var workout = data.activeWorkout, let e = workout.exercises.firstIndex(where: { $0.exerciseId == exerciseID }) else { return }
             for s in workout.exercises[e].sets.indices where !workout.exercises[e].sets[s].warmup && workout.exercises[e].sets[s].status == .pending {

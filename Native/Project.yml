@@ -7,6 +7,11 @@ targets:
   REP:
     type: application
     platform: iOS
+    info:
+      path: build/REP-Info.plist
+      properties:
+        UILaunchScreen:
+          UIColorName: LaunchBackground
     sources:
       - Sources
       - Assets.xcassets
