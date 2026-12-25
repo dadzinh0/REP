@@ -106,10 +106,16 @@ final class REPWorkoutUITests: XCTestCase {
     }
     private func replace(_ field: XCUIElement, with text: String) {
         reveal(field)
-        // Touch to the right of the text to put the caret at its end. Selection
-        // menus differ between iOS runtimes and numeric format-style fields.
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        // The keyboard can scroll a Form after the first tap. Select the number
+        // at its settled position instead of assuming the caret is at its end
+        // (a trailing single zero otherwise survives backward deletion).
+        field.doubleTap()
+        let selectAll = app.menuItems["Select All"].firstMatch
+        let selectAllButton = app.buttons["Select All"].firstMatch
+        if selectAll.exists { selectAll.tap() }
+        else if selectAllButton.exists { selectAllButton.tap() }
         let count = (field.value as? String)?.count ?? 0
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count + 2))
         field.typeText(text)
@@ -369,7 +375,7 @@ final class REPWorkoutUITests: XCTestCase {
         app.swipeUp(); screenshot("08-iphone11-weekly-volume")
         app.buttons["insights.done"].tap()
         rows.element(boundBy: 0).tap()
-        app.buttons["history.resume"].tap(); app.buttons["history.confirmResume"].tap()
+        app.buttons["history.resume"].tap(); app.buttons["history.confirmResume"].firstMatch.tap()
         XCTAssertTrue(app.buttons["workout.finish"].waitForExistence(timeout: 5))
         logged(0, 9)
         app.buttons["set.plus.bench.0"].tap(); logged(0, 10)
