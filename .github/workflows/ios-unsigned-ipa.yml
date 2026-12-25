@@ -74,6 +74,14 @@ jobs:
           assert info["UILaunchScreen"]["UIColorName"] == "LaunchBackground"
           magic, cpu = struct.unpack_from("<II", executable)
           assert magic == 0xfeedfacf and cpu == 0x0100000c, "Expected a thin ARM64 Mach-O"
+          offset, platforms = 32, []
+          for _ in range(struct.unpack_from("<I", executable, 16)[0]):
+              command, size = struct.unpack_from("<II", executable, offset)
+              assert size >= 8
+              if command == 0x32:
+                  platforms.append(struct.unpack_from("<I", executable, offset + 8)[0])
+              offset += size
+          assert platforms == [2], "Expected the iOS device platform, not Simulator"
           print("Verified UILaunchScreen:", info["UILaunchScreen"])
           print("Verified bundle ID:", info["CFBundleIdentifier"])
           print("Verified preview version:", info["CFBundleShortVersionString"], "build", info["CFBundleVersion"])
