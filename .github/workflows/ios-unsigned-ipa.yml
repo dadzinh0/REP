@@ -1,4 +1,4 @@
-name: Build unsigned iOS IPA
+name: Validate V2.4 preview
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-unsigned-ipa
+  group: ios-v24-preview
   cancel-in-progress: true
 
 jobs:
@@ -34,6 +34,7 @@ jobs:
             -parallel-testing-enabled NO -resultBundlePath build/TestResults.xcresult \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO
       - name: Build unsigned ARM64 device app
+        if: ${{ !cancelled() }}
         working-directory: Native
         run: >-
           xcodebuild -project REP.xcodeproj -scheme REP -configuration Release
@@ -44,14 +45,14 @@ jobs:
         run: |
           mkdir -p dist/Payload
           cp -R Native/build/Build/Products/Release-iphoneos/REP.app dist/Payload/REP.app
-          (cd dist && zip -qr ../REP-unsigned-arm64.ipa Payload)
-          shasum -a 256 REP-unsigned-arm64.ipa
+          (cd dist && zip -qr ../REP-v2.4-preview-arm64.ipa Payload)
+          shasum -a 256 REP-v2.4-preview-arm64.ipa
       - name: Verify packaged IPA launch screen and bundle identifier
         shell: bash
         run: |
           python3 - <<'PY'
           import zipfile, plistlib
-          with zipfile.ZipFile("REP-unsigned-arm64.ipa") as ipa:
+          with zipfile.ZipFile("REP-v2.4-preview-arm64.ipa") as ipa:
               info = plistlib.loads(ipa.read("Payload/REP.app/Info.plist"))
           assert isinstance(info.get("UILaunchScreen"), dict), "Missing UILaunchScreen"
           assert info["CFBundleIdentifier"] == "com.rep.workout"
@@ -60,8 +61,8 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: REP-unsigned-arm64-ipa
-          path: REP-unsigned-arm64.ipa
+          name: REP-v2.4-preview-arm64-ipa
+          path: REP-v2.4-preview-arm64.ipa
           retention-days: 1
       - name: Export simulator screenshots
         if: always()
