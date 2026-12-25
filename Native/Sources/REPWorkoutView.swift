@@ -189,7 +189,7 @@ struct REPWorkoutView: View {
             if dynamicType.isAccessibilitySize {
                 Text("Weight in \(store.unit) · Repetitions · Log set").font(.caption).foregroundStyle(.secondary)
             } else {
-            HStack(spacing: 7) {
+            HStack(spacing: 2) {
                 Text("SET").frame(width: setColumn)
                 Text(store.unit.uppercased()).frame(maxWidth: .infinity)
                 Text("REPS").frame(width: 132)
