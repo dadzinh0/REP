@@ -51,6 +51,7 @@ final class REPEquipmentNotesTests: XCTestCase {
     }
     @MainActor func testRapidWeightAdjustmentPreservesTimerAndCompletedSets() throws {
         let store = self.store()
+        store.saveEquipment(exerciseID: "lift", equipment: .dumbbell, startingResistance: nil)
         store.startWorkout(day: store.activeProgram!.days[0])
         store.saveAvailableWeights(exerciseID: "lift", weights: [5, 7.5, 10])
         store.updateSet(exerciseIndex: 0, setIndex: 0, weight: "5")

@@ -32,7 +32,7 @@ final class REPWorkoutUITests: XCTestCase {
         XCTAssertTrue(element.exists && element.isHittable, "Missing or unreachable control: \(element)", file: file, line: line)
     }
     private func screenshot(_ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
     }
     private func start() {
@@ -101,18 +101,17 @@ final class REPWorkoutUITests: XCTestCase {
         let finish = app.buttons["workout.finish"]
         if !finish.isHittable { app.swipeDown() }
         finish.tap()
-        app.buttons["workout.confirmFinish"].tap()
+        app.buttons["workout.confirmFinish"].firstMatch.tap()
         XCTAssertTrue(app.buttons["workout.start.upper"].waitForExistence(timeout: 5))
     }
     private func replace(_ field: XCUIElement, with text: String) {
-        reveal(field); field.tap()
+        reveal(field)
+        // Touch to the right of the text to put the caret at its end. Selection
+        // menus differ between iOS runtimes and numeric format-style fields.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
-        field.doubleTap()
-        // Native selection is essential: tapping a centered numeric field can place its caret at the start.
-        let selectAllItem = app.menuItems["Select All"]
-        let selectAllButton = app.buttons["Select All"]
-        if selectAllItem.exists { selectAllItem.tap() }
-        else if selectAllButton.exists { selectAllButton.tap() }
+        let count = (field.value as? String)?.count ?? 0
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count + 2))
         field.typeText(text)
         XCTAssertEqual(field.value as? String, text)
 
@@ -132,7 +131,7 @@ final class REPWorkoutUITests: XCTestCase {
         XCTAssertTrue(app.buttons["workout.finish"].exists)
     }
     private func menuAction(_ name: String) {
-        let button = app.buttons[name]
+        let button = app.buttons[name].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 3)); button.tap()
     }
     func testActualContextMenuClearsAndRelogsWithoutLosingValues() {
@@ -181,7 +180,7 @@ final class REPWorkoutUITests: XCTestCase {
         app.buttons["Cancel"].tap(); logged(0, 10)
         XCTAssertTrue(app.buttons["timer.pause"].exists)
         app.buttons["set.log.bench.0"].press(forDuration: 1.1); menuAction("Delete set")
-        app.alerts.buttons["Delete logged set"].tap()
+        app.alerts.buttons["Delete logged set"].firstMatch.tap()
         XCTAssertEqual(app.staticTexts["workout.progress"].label, "0 of 1 sets")
         XCTAssertFalse(app.buttons["timer.pause"].exists)
         app.terminate(); launch(keep: true)
@@ -328,9 +327,14 @@ final class REPWorkoutUITests: XCTestCase {
         XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "50")
         let deload = app.buttons["exercise.deload.bench"]
         XCTAssertTrue(deload.exists); deload.tap()
-        app.buttons["Keep current weight"].tap()
+        if app.buttons["Keep current weight"].firstMatch.exists {
+            app.buttons["Keep current weight"].firstMatch.tap()
+        } else {
+            // Native popovers on iOS 26 omit the cancel row; an outside touch cancels.
+            app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
         XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "50")
-        deload.tap(); app.buttons["Use 45 kg"].tap()
+        deload.tap(); app.buttons["Use 45 kg"].firstMatch.tap()
         XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "45")
         XCTAssertFalse(app.buttons["exercise.deload.bench"].exists)
     }

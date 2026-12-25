@@ -215,6 +215,21 @@ struct REPExerciseToolsView: View {
                         }
                     }
                 }
+                if tool == "plates" && equipment.usesPlates {
+                    Section("Plates on each side") {
+                        if let result = plateResult {
+                            Text(result.perSide.isEmpty ? "Starting resistance only" : result.perSide.map(REPTraining.number).joined(separator: " + ") + " " + store.unit)
+                                .font(.headline).monospacedDigit().accessibilityIdentifier("tools.plateResult")
+                            LabeledContent("Total including starting resistance", value: REPTraining.number(result.actual) + " " + store.unit)
+                            if result.remainder > 0.001 { Text("\(REPTraining.number(result.remainder)) \(store.unit) below target with this inventory.").font(.footnote).foregroundStyle(.secondary) }
+                        } else { Text(needsStartingResistance ? "Set this equipment’s starting resistance in Weight before calculating plates." : "Target must be at least the starting resistance and no more than 2,000 units.").font(.footnote).foregroundStyle(.secondary) }
+                        Button("Calculate plates") { editing = false; calculate() }.disabled(!options.isValid).accessibilityIdentifier("tools.calculate")
+                    }
+                    Section {
+                        DisclosureGroup("Available plates") { REPPlateSettings(options: $options, unit: store.unit, focus: $editing, showBar: false) }
+                        Button("Save plate settings") { store.saveTrainingOptions(options); calculate() }.disabled(!options.isValid)
+                    }
+                }
                 if tool == "weight" || tool == "plates" {
                     Section("Equipment") {
                         REPEquipmentFields(equipment: $equipment, customResistance: $customResistance, resistance: $resistance, unit: store.unit, focus: $editing)
@@ -244,21 +259,6 @@ struct REPExerciseToolsView: View {
                     Section {
                         DisclosureGroup("Customize warm-ups") { REPWarmupSettings(options: $options, unit: store.unit, focus: $editing) }
                     } footer: { Text("Unlogged warm-ups are replaced; logged ones stay. Warm-ups do not affect working-set totals, progression or records.") }
-                }
-                if tool == "plates" && equipment.usesPlates {
-                    Section("Plates on each side") {
-                        if let result = plateResult {
-                            Text(result.perSide.isEmpty ? "Starting resistance only" : result.perSide.map(REPTraining.number).joined(separator: " + ") + " " + store.unit)
-                                .font(.headline).monospacedDigit().accessibilityIdentifier("tools.plateResult")
-                            LabeledContent("Total including starting resistance", value: REPTraining.number(result.actual) + " " + store.unit)
-                            if result.remainder > 0.001 { Text("\(REPTraining.number(result.remainder)) \(store.unit) below target with this inventory.").font(.footnote).foregroundStyle(.secondary) }
-                        } else { Text(needsStartingResistance ? "Set this equipment’s starting resistance in Weight before calculating plates." : "Target must be at least the starting resistance and no more than 2,000 units.").font(.footnote).foregroundStyle(.secondary) }
-                        Button("Calculate plates") { editing = false; calculate() }.disabled(!options.isValid).accessibilityIdentifier("tools.calculate")
-                    }
-                    Section {
-                        DisclosureGroup("Available plates") { REPPlateSettings(options: $options, unit: store.unit, focus: $editing, showBar: false) }
-                        Button("Save plate settings") { store.saveTrainingOptions(options); calculate() }.disabled(!options.isValid)
-                    }
                 }
                 if tool == "progress" {
                     Section("Double progression") {
