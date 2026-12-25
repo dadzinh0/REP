@@ -29,7 +29,7 @@ struct REPWorkoutView: View {
                 if let exercise = deloadExercise { store.setWorkingWeight(exerciseID: exercise.exerciseId, weight: deloadWeight) }
                 deloadExercise = nil
             }
-            Button("Keep current weight", role: .cancel) { deloadExercise = nil }
+            Button("Keep current weight") { deloadExercise = nil }
         } message: { Text("Only remaining working sets change. Completed sets and history are kept.") }
         .sensoryFeedback(.selection, trigger: hapticTick)
         .alert("Delete logged set?", isPresented: Binding(get: { pendingDeleteID != nil }, set: { if !$0 { pendingDeleteID = nil } }), presenting: pendingDeleteID) { id in

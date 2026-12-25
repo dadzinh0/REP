@@ -577,7 +577,7 @@ extension REPStore {
 
 extension REPStore {
     func setIncrement(exerciseID: String, increment: Double) {
-        guard increment.isFinite, (0...100).contains(increment) else { return }
+        guard increment.isFinite, increment >= 0 else { return }
         update(debounced: true) { data in
             for p in data.programs.indices {
                 for d in data.programs[p].days.indices {

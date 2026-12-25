@@ -32,8 +32,8 @@ struct REPEquipmentFields: View {
                 }
                 HStack {
                     Text("Starting resistance")
-                    TextField("Resistance", value: $resistance, format: .number).keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing).focused(focus).accessibilityIdentifier("equipment.resistance")
+                    REPDecimalField("Resistance", value: $resistance, focus: focus)
+                        .multilineTextAlignment(.trailing).accessibilityIdentifier("equipment.resistance")
                     Text(unit).foregroundStyle(.secondary)
                 }
             }

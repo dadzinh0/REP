@@ -21,6 +21,47 @@ struct REPQuietActionStyle: ButtonStyle {
     }
 }
 
+/// Keep the user's raw text while editing. A Double-formatted TextField can
+/// restore its previous digit when a live-saved value is temporarily empty.
+/// The negative draft marker is rejected by each form's existing validation;
+/// it is never written to the workout store or training preferences.
+struct REPDecimalField: View {
+    let title: String
+    @Binding var value: Double
+    let focus: FocusState<Bool>.Binding
+    @State private var text: String
+    @State private var lastValid: Double
+
+    init(_ title: String, value: Binding<Double>, focus: FocusState<Bool>.Binding) {
+        self.title = title; _value = value; self.focus = focus
+        _text = State(initialValue: Self.display(value.wrappedValue))
+        _lastValid = State(initialValue: value.wrappedValue.isFinite && value.wrappedValue >= 0 ? value.wrappedValue : 0)
+    }
+    private static func display(_ value: Double) -> String {
+        value.formatted(.number.grouping(.never).precision(.fractionLength(0...3)))
+    }
+    var body: some View {
+        TextField(title, text: Binding(get: { text }, set: { raw in
+            text = raw
+            if let parsed = REPNumber.parse(raw), parsed >= 0 {
+                lastValid = parsed; value = parsed
+            } else { value = -1 }
+        }))
+        .keyboardType(.decimalPad).focused(focus).frame(minHeight: 44)
+        .onChange(of: value) { _, number in
+            if number.isFinite, number >= 0, REPNumber.parse(text) != number {
+                text = Self.display(number); lastValid = number
+            }
+        }
+        .onChange(of: focus.wrappedValue) { _, editing in
+            if !editing {
+                if !value.isFinite || value < 0 { value = lastValid }
+                text = Self.display(value)
+            }
+        }
+    }
+}
+
 struct REPScreenStyle: ViewModifier {
     func body(content: Content) -> some View {
         content

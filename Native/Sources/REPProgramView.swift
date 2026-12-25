@@ -349,7 +349,7 @@ private struct ExerciseEditorSheet: View {
                     HStack {
                         Text("Weight increase")
                         Spacer()
-                        TextField("2.5", value: $increment, format: .number.precision(.fractionLength(0...2)))
+                        REPDecimalField("2.5", value: $increment, focus: $editing)
                             .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 80)
                         Text(store.unit).foregroundStyle(.secondary)
                     }
@@ -389,7 +389,7 @@ private struct ExerciseEditorSheet: View {
                         store.saveExercise(exercise, programID: context.programID, dayID: context.dayID)
                         dismiss()
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || reps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (equipment.usesPlates && customResistance && (!resistance.isFinite || !(0...2000).contains(resistance))))
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || reps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !increment.isFinite || increment < 0 || (equipment.usesPlates && customResistance && (!resistance.isFinite || !(0...2000).contains(resistance))))
                     .accessibilityIdentifier("program.exercise.save")
                 }
             }

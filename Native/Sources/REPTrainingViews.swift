@@ -73,8 +73,7 @@ struct REPWarmupSettings: View {
     var body: some View {
         ForEach(options.warmupPercentages.indices, id: \.self) { index in
             HStack {
-                TextField("Percent", value: $options.warmupPercentages[index], format: .number)
-                    .keyboardType(.decimalPad).focused(focus).frame(width: 45)
+                REPDecimalField("Percent", value: $options.warmupPercentages[index], focus: focus).frame(width: 45)
                 Text("%").foregroundStyle(.secondary)
                 Stepper("\(options.warmupReps[index]) reps", value: $options.warmupReps[index], in: 1...30)
                 Button { options.warmupPercentages.remove(at: index); options.warmupReps.remove(at: index) } label: { Image(systemName: "minus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }
@@ -87,8 +86,8 @@ struct REPWarmupSettings: View {
         HStack {
             Text("Round down to")
             Spacer()
-            if unit == "kg" { TextField("kg", value: $options.roundingKg, format: .number).multilineTextAlignment(.trailing).keyboardType(.decimalPad).focused(focus) }
-            else { TextField("lb", value: $options.roundingLb, format: .number).multilineTextAlignment(.trailing).keyboardType(.decimalPad).focused(focus) }
+            if unit == "kg" { REPDecimalField("kg", value: $options.roundingKg, focus: focus).multilineTextAlignment(.trailing) }
+            else { REPDecimalField("lb", value: $options.roundingLb, focus: focus).multilineTextAlignment(.trailing) }
             Text(unit).foregroundStyle(.secondary)
         }
     }
@@ -112,13 +111,13 @@ struct REPPlateSettings: View {
         }
         if showBar { HStack {
             Text("Barbell")
-            TextField("Weight", value: bar, format: .number).keyboardType(.decimalPad).focused(focus).multilineTextAlignment(.trailing)
+            REPDecimalField("Weight", value: bar, focus: focus).multilineTextAlignment(.trailing)
             Text(unit).foregroundStyle(.secondary)
         }
         }
         ForEach(plates.wrappedValue.indices, id: \.self) { index in
             HStack {
-                TextField("Plate", value: plates[index].weight, format: .number).keyboardType(.decimalPad).focused(focus).frame(width: 55)
+                REPDecimalField("Plate", value: plates[index].weight, focus: focus).frame(width: 55)
                 Text(unit).foregroundStyle(.secondary)
                 Stepper("\(plates.wrappedValue[index].pairs) pairs", value: plates[index].pairs, in: 0...20)
                 Button { plates.wrappedValue.remove(at: index) } label: { Image(systemName: "minus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }
@@ -196,7 +195,7 @@ struct REPExerciseToolsView: View {
                     Section("Working weight") {
                         HStack {
                             Button { controlFeedback &+= 1; weight = loadRules.adjusted(weight, direction: -1); editing = false } label: { Image(systemName: "minus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel("Decrease working weight")
-                            TextField("Weight", value: $weight, format: .number).keyboardType(.decimalPad).focused($editing)
+                            REPDecimalField("Weight", value: $weight, focus: $editing)
                                 .multilineTextAlignment(.center).accessibilityIdentifier("tools.weight")
                             Text(store.unit).foregroundStyle(.secondary)
                             Button { controlFeedback &+= 1; weight = loadRules.adjusted(weight, direction: 1); editing = false } label: { Image(systemName: "plus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel("Increase working weight")
@@ -239,7 +238,7 @@ struct REPExerciseToolsView: View {
                         if equipment == .fixedBarbell {
                             Text("List your fixed bars to enable load recommendations. Manual logging remains available without setup.").font(.footnote).foregroundStyle(.secondary)
                         }
-                        HStack { Text("Quick weight increment"); TextField("Increment", value: $increment, format: .number).keyboardType(.decimalPad).focused($editing) }
+                        HStack { Text("Quick weight increment"); REPDecimalField("Increment", value: $increment, focus: $editing) }
                         Button("Use equipment default increment") { increment = REPTraining.convert(equipment.defaultIncrement, from: "kg", to: store.unit) }
                         Button("Save equipment") {
                             store.saveAvailableWeights(exerciseID: exerciseID, weights: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) })
@@ -266,7 +265,7 @@ struct REPExerciseToolsView: View {
                         if let exercise { Text(store.progressionSummary(for: exercise)).font(.subheadline).accessibilityIdentifier("progress.reason") }
                         HStack {
                             Text("Weight increment")
-                            TextField("Increment", value: $increment, format: .number).keyboardType(.decimalPad).focused($editing)
+                            REPDecimalField("Increment", value: $increment, focus: $editing)
                                 .multilineTextAlignment(.trailing).accessibilityIdentifier("progress.increment")
                             Text(store.unit).foregroundStyle(.secondary)
                         }
