@@ -22,8 +22,10 @@ struct REPEquipmentFields: View {
                         Text("Bar presets")
                         Spacer()
                         ForEach([17.0, 20.0], id: \.self) { kg in
-                            Button("\(Int(kg)) kg") { resistance = REPTraining.convert(kg, from: "kg", to: unit) }
-                                .buttonStyle(.borderless).frame(minHeight: 44)
+                            Button { resistance = REPTraining.convert(kg, from: "kg", to: unit) } label: {
+                                Text("\(Int(kg)) kg").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                            }
+                                .buttonStyle(.borderless)
                                 .accessibilityIdentifier("equipment.bar\(Int(kg))")
                         }
                     }

@@ -286,6 +286,7 @@ struct REPWorkoutView: View {
                 Button("Deload suggested · " + REPTraining.number(reduced) + " " + store.unit) {
                     deloadWeight = reduced; deloadExercise = exercise
                 }.font(.caption.weight(.semibold)).foregroundStyle(REPBrand.red).accessibilityIdentifier("exercise.deload." + exercise.exerciseId)
+                    .buttonStyle(REPQuietActionStyle())
                     .listRowSeparator(.hidden)
             }
 
@@ -345,7 +346,7 @@ struct REPWorkoutView: View {
                     Button("Keep previous weight") { store.ignoreRecommendation(exerciseID: exercise.exerciseId) }
                         .foregroundStyle(.secondary).frame(minHeight: 44)
                         .accessibilityIdentifier("exercise.ignoreSuggestion." + exercise.exerciseId)
-                }.font(.caption.weight(.semibold)).buttonStyle(.plain)
+                }.font(.caption.weight(.semibold)).buttonStyle(REPQuietActionStyle())
             }
         }
     }

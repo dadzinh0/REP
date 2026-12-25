@@ -106,8 +106,8 @@ struct REPPlateSettings: View {
             HStack {
                 Text("Bar presets")
                 Spacer()
-                Button("17 kg") { bar.wrappedValue = 17 }.frame(minHeight: 44).buttonStyle(.borderless)
-                Button("20 kg") { bar.wrappedValue = 20 }.frame(minHeight: 44).buttonStyle(.borderless)
+                Button { bar.wrappedValue = 17 } label: { Text("17 kg").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.borderless)
+                Button { bar.wrappedValue = 20 } label: { Text("20 kg").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.borderless)
             }
         }
         if showBar { HStack {
