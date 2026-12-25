@@ -14,7 +14,7 @@ struct REPLoadRules {
         self.minimum = minimum
         self.increment = increment
         if !available.isEmpty {
-            self.available = Array(Set(available.filter { $0.isFinite && $0 >= minimum && $0 <= 2000 })).sorted()
+            self.available = Array(Set(available.filter { $0.isFinite && $0 >= minimum })).sorted()
         } else if equipment.usesPlates && knownStartingResistance {
             // Bounded inventory of symmetric pairs, shared with the plate calculator.
             var reachable: Set<Int> = [0]
@@ -36,26 +36,29 @@ struct REPLoadRules {
     private let explicitAvailability: Bool
     private let canRecommend: Bool
     func accepts(_ weight: Double) -> Bool {
-        weight.isFinite && weight >= minimum - 0.001 && weight <= 2000 &&
+        weight.isFinite && weight >= minimum - 0.001 &&
         (!explicitAvailability || available.contains { abs($0 - weight) < 0.001 })
     }
     func atOrBelow(_ weight: Double) -> Double? {
         guard canRecommend, weight.isFinite else { return nil }
         if constrained { return available.last { $0 <= max(minimum, weight) + 0.001 } }
-        guard increment > 0 else { return max(minimum, weight) }
+        guard increment > 0 else { return nil }
         return max(minimum, minimum + floor((weight - minimum) / increment + 0.00001) * increment)
     }
     func adjusted(_ weight: Double, direction: Int) -> Double {
-        if constrained {
+        if explicitAvailability {
             return direction > 0 ? (available.first { $0 > weight + 0.001 } ?? weight) : (available.last { $0 < weight - 0.001 } ?? max(minimum, weight))
         }
-        return max(minimum, min(2000, weight + Double(direction) * max(0, increment)))
+        // A manual adjustment follows the exercise's chosen increment. A partial
+        // calculator inventory must not silently replace it with a different step.
+        let result = max(minimum, weight + Double(direction) * max(0, increment))
+        return result.isFinite ? result : weight
     }
     func increased(_ weight: Double) -> Double? {
         guard canRecommend, increment > 0 else { return nil }
         let target = weight + increment
         let result = constrained ? available.first { $0 >= target - 0.001 } : target
-        return result.flatMap { $0 > weight && accepts($0) ? $0 : nil }
+        return result.flatMap { $0 > weight && $0 - weight <= increment * 2 + 0.001 && accepts($0) ? $0 : nil }
     }
     func reduced(_ weight: Double, percent: Double) -> Double? {
         guard percent.isFinite, percent > 0, percent <= 50,
@@ -119,7 +122,7 @@ enum REPSmartProgression {
         if logged.contains(where: { REPNumber.parse($0.rir ?? "").map { $0 <= 0 } == true }) {
             explanation = "A working set was recorded with no reps in reserve. Repeat this load before increasing."
         } else if REPTraining.reachedUpper(last.exercise, planned: exercise.targetSets, target: exercise.targetReps) {
-            explanation = "The rep target was reached. No higher configured load is available; keep this weight or check equipment settings."
+            explanation = "The rep target was reached. Check available loads and your configured increment before increasing."
         } else {
             explanation = "Build toward the upper rep target on every working set before adding weight."
         }

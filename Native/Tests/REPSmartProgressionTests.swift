@@ -7,8 +7,8 @@ final class REPSmartProgressionTests: XCTestCase {
         REPWorkoutExercise(exerciseId: "bench", name: "Bench Press", targetSets: 3, targetReps: "8–10",
             sets: reps.map { REPSet(weight: "40", reps: $0, status: status) })
     }
-    private func rules(_ equipment: REPEquipment = .barbell, minimum: Double? = nil, weights: [Double] = [], unit: String = "kg") -> REPLoadRules {
-        REPLoadRules(equipment: equipment, resistance: minimum, increment: 2.5, available: weights, unit: unit, options: REPTrainingOptions())
+    private func rules(_ equipment: REPEquipment = .barbell, minimum: Double? = nil, weights: [Double] = [], unit: String = "kg", increment: Double = 2.5) -> REPLoadRules {
+        REPLoadRules(equipment: equipment, resistance: minimum, increment: increment, available: weights, unit: unit, options: REPTrainingOptions())
     }
     private func performance(_ exercise: REPWorkoutExercise, days: Double = 1) -> REPPerformance {
         REPPerformance(workoutID: UUID().uuidString, date: now.addingTimeInterval(-days * 86400), exercise: exercise, unit: "kg")
@@ -74,6 +74,12 @@ final class REPSmartProgressionTests: XCTestCase {
         XCTAssertEqual(rules(.dumbbell).minimum, 0)
         XCTAssertEqual(rules(.cable).minimum, 0)
         XCTAssertEqual(rules(.smithMachine).minimum, 0)
+        XCTAssertEqual(rules(increment: 5).adjusted(40, direction: 1), 45)
+        XCTAssertEqual(rules(increment: 5).adjusted(40, direction: -1), 35)
+        XCTAssertEqual(rules(increment: 0).adjusted(40, direction: 1), 40)
+        XCTAssertTrue(rules(.cable).accepts(2500))
+        XCTAssertEqual(rules(.cable).adjusted(2499, direction: 1), 2501.5)
+        XCTAssertNil(rules(.fixedBarbell, weights: [20, 60]).increased(20))
         XCTAssertNil(rules(.smithMachine).increased(40))
         XCTAssertNil(rules(.ezBar).atOrBelow(30))
         XCTAssertEqual(rules(.smithMachine, weights: [10, 20]).increased(10), 20)
@@ -116,6 +122,9 @@ final class REPSmartProgressionTests: XCTestCase {
         store.updateSet(exerciseIndex: 0, setIndex: 0, weight: "22,5")
         store.toggleSet(exerciseIndex: 0, setIndex: 0)
         XCTAssertTrue(store.activeWorkout!.exercises[0].sets[0].isLogged)
+        store.setIncrement(exerciseID: "bench", increment: 5)
+        store.adjustWeight(exerciseIndex: 0, setIndex: 1, direction: 1)
+        XCTAssertEqual(store.activeWorkout!.exercises[0].sets[1].weight, "40")
     }
     @MainActor func testTabsPreserveExactActiveWorkoutAndRestDeadline() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("data.json")
