@@ -14,12 +14,25 @@ jobs:
   build:
     # Standard public-repository Intel runner avoids ARM64 host capacity queues.
     # The device build below still explicitly targets ARM64 iOS hardware.
-    runs-on: macos-26-intel
-    timeout-minutes: 30
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
-        run: brew install xcodegen
+        shell: bash
+        run: |
+          ARCHIVE="$RUNNER_TEMP/xcodegen-2.49.1.zip"
+          DOWNLOAD="$RUNNER_TEMP/rep-xcodegen-download"
+          PREFIX="$RUNNER_TEMP/rep-xcodegen"
+          curl --fail --location --retry 3 \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip \
+            --output "$ARCHIVE"
+          printf '%s  %s\n' 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b "$ARCHIVE" | shasum -a 256 --check
+          mkdir -p "$DOWNLOAD" "$PREFIX"
+          unzip -q "$ARCHIVE" -d "$DOWNLOAD"
+          bash "$DOWNLOAD/xcodegen/install.sh" "$PREFIX"
+          "$PREFIX/bin/xcodegen" --version
+          printf '%s\n' "$PREFIX/bin" >> "$GITHUB_PATH"
       - name: Generate Xcode project
         working-directory: Native
         run: xcodegen generate
