@@ -95,6 +95,8 @@ final class REPTests: XCTestCase {
 
     func testAppHasNativeLaunchScreen() {
         XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "UILaunchScreen"))
+        let launch = Bundle.main.object(forInfoDictionaryKey: "UILaunchScreen") as? [String: Any]
+        XCTAssertEqual(launch?["UIColorName"] as? String, "LaunchBackground")
     }
     func testImportsAndReexportsPWAData() throws {
         let source = #"""
