@@ -192,6 +192,9 @@ struct REPWorkoutView: View {
                     deloadWeight = reduced; deloadExercise = exercise
                 }.font(.caption.weight(.semibold)).foregroundStyle(REPBrand.red).accessibilityIdentifier("exercise.deload." + exercise.exerciseId)
             }
+            if dynamicType.isAccessibilitySize {
+                Text("Weight in \(store.unit) · Repetitions · Log set").font(.caption).foregroundStyle(.secondary)
+            } else {
             HStack(spacing: 7) {
                 Text("SET").frame(width: 20)
                 Text(store.unit.uppercased()).frame(maxWidth: .infinity)
@@ -199,6 +202,7 @@ struct REPWorkoutView: View {
                 Text("DONE").frame(width: 44)
             }
             .font(.caption2.weight(.semibold)).tracking(0.8).foregroundStyle(.secondary)
+            }
 
             }
             .listRowSeparator(.hidden)
@@ -209,7 +213,7 @@ struct REPWorkoutView: View {
                     Text(set.warmup ? "W" : "\(exercise.sets.prefix(setIndex + 1).filter { !$0.warmup }.count)")
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .foregroundStyle(set.status == .completed ? REPBrand.red : .secondary)
-                        .frame(width: 20)
+                        .frame(width: dynamicType.isAccessibilitySize ? nil : 20)
                     HStack(spacing: 2) {
                     REPAdjustmentButton(symbol: "minus", label: "Decrease weight for set \(setIndex + 1)", identifier: "set.weightMinus." + exercise.exerciseId + ".\(setIndex)") {
                         hapticTick &+= 1; store.adjustWeight(exerciseIndex: index, setIndex: setIndex, direction: -1)
