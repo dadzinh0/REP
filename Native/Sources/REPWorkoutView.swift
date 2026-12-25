@@ -319,12 +319,13 @@ struct REPWorkoutView: View {
 
     private func recommendation(_ suggestion: REPRecommendation, exercise: REPWorkoutExercise) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(suggestion.title + " · " + REPTraining.number(suggestion.weight) + " " + store.unit)
-                .font(.subheadline.weight(.medium))
-                .accessibilityIdentifier("exercise.recommendation." + exercise.exerciseId)
-            DisclosureGroup("Why") {
+            DisclosureGroup {
                 Text(suggestion.explanation).font(.footnote).foregroundStyle(.secondary)
-            }.font(.caption).tint(.secondary)
+            } label: {
+                Text(suggestion.title + " · " + REPTraining.number(suggestion.weight) + " " + store.unit)
+                    .font(.subheadline.weight(.medium))
+                    .accessibilityIdentifier("exercise.recommendation." + exercise.exerciseId)
+            }.tint(.secondary).frame(minHeight: 44)
             if suggestion.kind != .maintain {
                 HStack(spacing: 24) {
                     Button("Apply suggestion") { store.applyRecommendation(for: exercise) }

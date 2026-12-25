@@ -17,7 +17,7 @@ struct REPLoadRules {
         } else if equipment.usesPlates {
             // Bounded inventory of symmetric pairs, shared with the plate calculator.
             var reachable: Set<Int> = [0]
-            for plate in (unit == "lb" ? options.platesLb : options.platesKg) {
+            for plate in (unit == "lb" ? options.platesLb : options.platesKg) where plate.weight.isFinite && plate.weight > 0 && plate.weight <= 100 && (0...20).contains(plate.pairs) {
                 let step = Int((plate.weight * 200).rounded())
                 for _ in 0..<plate.pairs {
                     reachable.formUnion(reachable.map { $0 + step }.filter { Double($0) / 100 + minimum <= 2000 })
@@ -28,11 +28,13 @@ struct REPLoadRules {
             self.available = []
         }
         constrained = !available.isEmpty || equipment.usesPlates
+        explicitAvailability = !available.isEmpty
     }
     private let constrained: Bool
+    private let explicitAvailability: Bool
     func accepts(_ weight: Double) -> Bool {
         weight.isFinite && weight >= minimum - 0.001 && weight <= 2000 &&
-        (!constrained || available.contains { abs($0 - weight) < 0.001 })
+        (!explicitAvailability || available.contains { abs($0 - weight) < 0.001 })
     }
     func atOrBelow(_ weight: Double) -> Double? {
         guard weight.isFinite else { return nil }

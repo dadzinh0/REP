@@ -489,7 +489,7 @@ extension REPStore {
 
     func deloadWeight(for exercise: REPWorkoutExercise) -> Double? {
         let options = backup.preferences.training
-        guard options.deload, (exercise.loadType ?? "weighted") == "weighted" else { return nil }
+        guard options.smartSuggestions, options.deload, (exercise.loadType ?? "weighted") == "weighted" else { return nil }
         let recent = Array(performances(for: exercise.exerciseId).suffix(options.failureThreshold))
         guard recent.count == options.failureThreshold,
               let last = recent.last,
@@ -594,9 +594,12 @@ extension REPStore {
         guard backup.preferences.training.progression else { return "Progression is off. Previous weights repeat." }
         guard (exercise.loadType ?? "weighted") == "weighted" else { return "Automatic load increases apply to weighted exercises." }
         if REPTraining.reachedUpper(exercise, planned: exercise.targetSets, target: exercise.targetReps) {
-            return "Next session: +" + REPTraining.number(exercise.increment) + " " + unit + ". All working sets reached " + String(range.upperBound) + " reps."
+            if let weight = REPTraining.working(exercise).first.flatMap({ REPNumber.parse($0.weight) }), let next = loadRules(for: exercise).increased(weight) {
+                return "Next achievable load: " + REPTraining.number(next) + " " + unit + ". All working sets reached " + String(range.upperBound) + " reps."
+            }
+            return "All working sets reached " + String(range.upperBound) + " reps. Check available loads before increasing."
         }
-        return "Next: +" + REPTraining.number(exercise.increment) + " " + unit + " when all " + String(exercise.targetSets) + " sets reach " + String(range.upperBound) + " reps at the same weight."
+        return "Reach " + String(range.upperBound) + " reps on all " + String(exercise.targetSets) + " working sets at the same load. Then use the next achievable weight."
     }
 }
 
