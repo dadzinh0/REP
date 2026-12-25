@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct REPWorkoutView: View {
     @ObservedObject var store: REPStore
@@ -24,13 +25,15 @@ struct REPWorkoutView: View {
         }
         .sheet(item: $notesExercise) { REPExerciseNotesView(store: store, exerciseID: $0.exerciseId, name: $0.name, text: store.instructions(for: $0)) }
         .sheet(item: $toolExercise) { REPExerciseToolsView(store: store, exercise: $0.exercise, initialTool: $0.tool) }
-        .confirmationDialog("Apply deload?", isPresented: Binding(get: { deloadExercise != nil }, set: { if !$0 { deloadExercise = nil } }), titleVisibility: .visible) {
+        .confirmationDialog("Apply deload?", isPresented: Binding(get: { deloadExercise != nil }, set: { if !$0 { deloadExercise = nil } }), titleVisibility: .visible, presenting: deloadExercise) { exercise in
             Button("Use " + REPTraining.number(deloadWeight) + " " + store.unit) {
-                if let exercise = deloadExercise { store.setWorkingWeight(exerciseID: exercise.exerciseId, weight: deloadWeight) }
+                // The native sheet can clear its presentation binding before
+                // invoking the action. Use its captured context on every OS.
+                store.setWorkingWeight(exerciseID: exercise.exerciseId, weight: deloadWeight)
                 deloadExercise = nil
-            }
+            }.accessibilityIdentifier("exercise.confirmDeload")
             Button("Keep current weight") { deloadExercise = nil }
-        } message: { Text("Only remaining working sets change. Completed sets and history are kept.") }
+        } message: { _ in Text("Only remaining working sets change. Completed sets and history are kept.") }
         .sensoryFeedback(.selection, trigger: hapticTick)
         .alert("Delete logged set?", isPresented: Binding(get: { pendingDeleteID != nil }, set: { if !$0 { pendingDeleteID = nil } }), presenting: pendingDeleteID) { id in
             Button("Delete logged set", role: .destructive) {
@@ -44,7 +47,7 @@ struct REPWorkoutView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
-            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { focusedField = nil }.accessibilityIdentifier("keyboard.done") }
+            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done", action: dismissKeyboard).accessibilityIdentifier("keyboard.done") }
             ToolbarItem(placement: .topBarTrailing) { REPThemeMenu(store: store) }
             if store.activeWorkout != nil {
                 ToolbarItem(placement: .topBarLeading) {
@@ -114,7 +117,7 @@ struct REPWorkoutView: View {
     private func activeWorkout(_ workout: REPWorkout) -> some View {
         List {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(workout.dayName).font(.title2.bold()).onTapGesture { focusedField = nil }.accessibilityIdentifier("workout.heading")
+                    Text(workout.dayName).font(.title2.bold()).onTapGesture { dismissKeyboard() }.accessibilityIdentifier("workout.heading")
                     Text(workout.programName + " · " + repDate(workout.startedAt))
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -158,11 +161,19 @@ struct REPWorkoutView: View {
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .background(REPDesign.canvas)
-        .background(REPOutsideInputTap(enabled: focusedField != nil) { focusedField = nil })
+        .background(REPOutsideInputTap(enabled: focusedField != nil) { dismissKeyboard() })
 
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let timer = workout.timer { restTimer(timer).padding(.horizontal, 12).padding(.vertical, 6).background(REPDesign.canvas) }
         }
+    }
+
+    private func dismissKeyboard() {
+        focusedField = nil
+        // Text selection can retain UIKit's responder after SwiftUI clears its
+        // focus binding. Done must dismiss that responder as well.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        store.flushPendingSave()
     }
 
     private func exerciseCard(_ exercise: REPWorkoutExercise, index: Int) -> some View {

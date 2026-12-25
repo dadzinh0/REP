@@ -12,9 +12,9 @@ concurrency:
 
 jobs:
   build:
-    # Standard public-repository Intel runner avoids ARM64 host capacity queues.
+    # Standard public-repository Apple Silicon runner with the stable iOS runtime.
     # The device build below still explicitly targets ARM64 iOS hardware.
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
