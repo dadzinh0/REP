@@ -82,7 +82,7 @@ final class REPSmartProgressionTests: XCTestCase {
         XCTAssertNil(rules(.fixedBarbell, weights: [20, 60]).increased(20))
         XCTAssertNil(rules(.smithMachine).increased(40))
         XCTAssertNil(rules(.ezBar).atOrBelow(30))
-        XCTAssertEqual(rules(.smithMachine, weights: [10, 20]).increased(10), 20)
+        XCTAssertEqual(rules(.smithMachine, weights: [10, 20], increment: 10).increased(10), 20)
         let fixed = rules(.fixedBarbell, weights: [10, 15, 20])
         XCTAssertNil(rules(.fixedBarbell).increased(10))
         XCTAssertNil(rules(.fixedBarbell).atOrBelow(10))
