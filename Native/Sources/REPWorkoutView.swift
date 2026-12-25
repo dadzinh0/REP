@@ -4,6 +4,7 @@ struct REPWorkoutView: View {
     @ObservedObject var store: REPStore
     @FocusState private var focusedField: String?
     @Environment(\.dynamicTypeSize) private var dynamicType
+    @ScaledMetric(relativeTo: .caption2) private var setColumn: CGFloat = 24
     @State private var notesExercise: REPWorkoutExercise?
     @State private var toolExercise: REPToolContext?
     @State private var deloadExercise: REPWorkoutExercise?
@@ -185,20 +186,13 @@ struct REPWorkoutView: View {
                     .lineLimit(2)
             }
 
-            if let suggestion = store.recommendation(for: exercise), store.deloadWeight(for: exercise) == nil {
-                recommendation(suggestion, exercise: exercise)
-            } else if let reduced = store.deloadWeight(for: exercise), !store.dismissedSuggestions.contains(exercise.exerciseId) {
-                Button("Deload suggested · " + REPTraining.number(reduced) + " " + store.unit) {
-                    deloadWeight = reduced; deloadExercise = exercise
-                }.font(.caption.weight(.semibold)).foregroundStyle(REPBrand.red).accessibilityIdentifier("exercise.deload." + exercise.exerciseId)
-            }
             if dynamicType.isAccessibilitySize {
                 Text("Weight in \(store.unit) · Repetitions · Log set").font(.caption).foregroundStyle(.secondary)
             } else {
             HStack(spacing: 7) {
-                Text("SET").frame(width: 20)
+                Text("SET").frame(width: setColumn)
                 Text(store.unit.uppercased()).frame(maxWidth: .infinity)
-                Text("REPS").frame(width: 128)
+                Text("REPS").frame(width: 132)
                 Text("DONE").frame(width: 44)
             }
             .font(.caption2.weight(.semibold)).tracking(0.8).foregroundStyle(.secondary)
@@ -213,7 +207,7 @@ struct REPWorkoutView: View {
                     Text(set.warmup ? "W" : "\(exercise.sets.prefix(setIndex + 1).filter { !$0.warmup }.count)")
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .foregroundStyle(set.status == .completed ? REPBrand.red : .secondary)
-                        .frame(width: dynamicType.isAccessibilitySize ? nil : 20)
+                        .frame(width: dynamicType.isAccessibilitySize ? nil : setColumn)
                     HStack(spacing: 2) {
                     REPAdjustmentButton(symbol: "minus", label: "Decrease weight for set \(setIndex + 1)", identifier: "set.weightMinus." + exercise.exerciseId + ".\(setIndex)") {
                         hapticTick &+= 1; store.adjustWeight(exerciseIndex: index, setIndex: setIndex, direction: -1)
@@ -226,6 +220,7 @@ struct REPWorkoutView: View {
                         .accessibilityLabel("Weight for set \(setIndex + 1), \(store.unit)")
                         .font(REPDesign.number)
                         .padding(.vertical, 9)
+                        .frame(minHeight: 44)
                         .background(REPDesign.field, in: RoundedRectangle(cornerRadius: REPDesign.radius))
                     REPAdjustmentButton(symbol: "plus", label: "Increase weight for set \(setIndex + 1)", identifier: "set.weightPlus." + exercise.exerciseId + ".\(setIndex)") {
                         hapticTick &+= 1; store.adjustWeight(exerciseIndex: index, setIndex: setIndex, direction: 1)
@@ -243,13 +238,14 @@ struct REPWorkoutView: View {
                         .multilineTextAlignment(.center)
                         .accessibilityLabel("Repetitions for set \(setIndex + 1)")
                         .font(REPDesign.number)
-                        .frame(minWidth: 40)
+                        .frame(minWidth: 44)
                         .padding(.vertical, 9)
+                        .frame(minHeight: 44)
                         .background(REPDesign.field, in: RoundedRectangle(cornerRadius: REPDesign.radius))
                         REPAdjustmentButton(symbol: "plus", label: "Increase reps for set \(setIndex + 1)", identifier: "set.plus." + exercise.exerciseId + ".\(setIndex)") {
                         hapticTick &+= 1; store.adjustReps(exerciseIndex: index, setIndex: setIndex, by: 1)
                     }.frame(width: 44, height: 44)
-                    }.frame(width: dynamicType.isAccessibilitySize ? nil : 128)
+                    }.frame(width: dynamicType.isAccessibilitySize ? nil : 132)
                     Button { focusedField = nil; store.toggleSet(exerciseIndex: index, setIndex: setIndex) } label: {
                         Text(set.isLogged ? set.reps : "○")
                             .font(.system(size: 17, weight: .bold))
@@ -280,6 +276,17 @@ struct REPWorkoutView: View {
                         .accessibilityIdentifier("set.weightError." + set.id)
                         .listRowSeparator(.hidden)
                 }
+            }
+
+            // Hints sit below the set grid: dismissing one after a manual edit
+            // must never move adjustment controls during a rapid tap sequence.
+            if let suggestion = store.recommendation(for: exercise), store.deloadWeight(for: exercise) == nil {
+                recommendation(suggestion, exercise: exercise).listRowSeparator(.hidden)
+            } else if let reduced = store.deloadWeight(for: exercise), !store.dismissedSuggestions.contains(exercise.exerciseId) {
+                Button("Deload suggested · " + REPTraining.number(reduced) + " " + store.unit) {
+                    deloadWeight = reduced; deloadExercise = exercise
+                }.font(.caption.weight(.semibold)).foregroundStyle(REPBrand.red).accessibilityIdentifier("exercise.deload." + exercise.exerciseId)
+                    .listRowSeparator(.hidden)
             }
 
             VStack(alignment: .leading, spacing: 8) {

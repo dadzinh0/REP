@@ -10,6 +10,10 @@ struct REPEquipmentFields: View {
         Picker("Equipment", selection: $equipment) {
             ForEach(REPEquipment.allCases) { item in Text(item.title).tag(item) }
         }.pickerStyle(.menu).accessibilityIdentifier("equipment.type")
+        .onChange(of: equipment) { _, value in
+            customResistance = false
+            resistance = value == .barbell ? REPTraining.convert(20, from: "kg", to: unit) : 0
+        }
         if equipment.usesPlates {
             HStack { Text("Custom starting resistance"); Spacer(); Toggle("Custom starting resistance", isOn: $customResistance).labelsHidden().fixedSize().accessibilityIdentifier("equipment.customResistance") }
             if customResistance {

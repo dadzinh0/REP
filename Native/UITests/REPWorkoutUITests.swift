@@ -41,10 +41,16 @@ final class REPWorkoutUITests: XCTestCase {
     }
     func testV24VisualEvidenceAndNativeTabContinuity() {
         for theme in ["dark", "light"] {
-            launch(theme: theme)
+            launch("multi", theme: theme)
             screenshot("v24-workout-" + theme)
             start()
             screenshot("v24-active-" + theme)
+            reveal(app.buttons["set.log.row.0"])
+            screenshot("v24-active-multiple-exercises-" + theme)
+            for _ in 0..<6 {
+                if app.buttons["set.plus.bench.0"].isHittable { break }
+                app.swipeDown()
+            }
             for identifier in ["set.weightMinus.bench.0", "set.weightPlus.bench.0", "set.minus.bench.0", "set.plus.bench.0", "set.log.bench.0"] {
                 let button = app.buttons[identifier]
                 XCTAssertGreaterThanOrEqual(button.frame.width, 44)
@@ -88,7 +94,7 @@ final class REPWorkoutUITests: XCTestCase {
             XCTAssertEqual(app.textFields["equipment.resistance"].value as? String, String(bar))
             screenshot("v24-equipment-\(bar)kg")
         }
-        app.buttons["equipment.save"].tap()
+        let save = app.buttons["equipment.save"]; reveal(save); save.tap()
         app.buttons["tools.done"].tap()
     }
     private func finish() {
@@ -193,7 +199,9 @@ final class REPWorkoutUITests: XCTestCase {
             XCTAssertTrue(control.isHittable)
         }
         let weightPlus = app.buttons["set.weightPlus.bench.0"]
+        let frameBefore = weightPlus.frame
         weightPlus.tap(withNumberOfTaps: 4, numberOfTouches: 1)
+        XCTAssertEqual(weightPlus.frame, frameBefore, "A dismissed hint must not move active touch targets")
         XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "60")
         let repsPlus = app.buttons["set.plus.bench.0"]
         for _ in 0..<4 { repsPlus.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.1)).tap() }

@@ -173,10 +173,13 @@ struct REPExerciseToolsView: View {
                      available: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) }, unit: store.unit, options: options)
     }
     private var warmups: [REPSet] { REPTraining.warmups(weight: weight, unit: store.unit, options: options, rules: loadRules) }
+    private var needsStartingResistance: Bool {
+        equipment.usesPlates && equipment != .barbell && !customResistance
+    }
     private var starting: Double { equipment.startingResistance(override: customResistance ? resistance : nil, barWeight: store.unit == "kg" ? options.barKg : options.barLb) }
     private var validResistance: Bool { !customResistance || (resistance.isFinite && (0...2000).contains(resistance)) }
     private func calculate() {
-        guard equipment.usesPlates, validResistance else { plateResult = nil; return }
+        guard equipment.usesPlates, validResistance, !needsStartingResistance else { plateResult = nil; return }
         plateResult = REPTraining.plates(target: weight, bar: starting,
             inventory: store.unit == "kg" ? options.platesKg : options.platesLb)
     }
@@ -232,7 +235,7 @@ struct REPExerciseToolsView: View {
                 }
                 if tool == "warmup" {
                     Section("Warm-up sets") {
-                        if warmups.isEmpty { Text("Enter a working weight above zero to calculate warm-ups.").foregroundStyle(.secondary) }
+                        if warmups.isEmpty { Text(needsStartingResistance ? "Set this equipment’s starting resistance in Weight before generating warm-ups." : "Enter a working weight above the equipment minimum to calculate warm-ups.").foregroundStyle(.secondary) }
                         ForEach(warmups) { set in Text("\(set.weight) \(store.unit) × \(set.reps)").monospacedDigit() }
                         Button("Add warm-ups to workout") {
                             store.saveTrainingOptions(options); store.addWarmups(exerciseID: exerciseID, sets: warmups); dismiss()
@@ -249,7 +252,7 @@ struct REPExerciseToolsView: View {
                                 .font(.headline).monospacedDigit().accessibilityIdentifier("tools.plateResult")
                             LabeledContent("Total including starting resistance", value: REPTraining.number(result.actual) + " " + store.unit)
                             if result.remainder > 0.001 { Text("\(REPTraining.number(result.remainder)) \(store.unit) below target with this inventory.").font(.footnote).foregroundStyle(.secondary) }
-                        } else { Text("Target must be at least the starting resistance and no more than 2,000 units.").font(.footnote).foregroundStyle(.secondary) }
+                        } else { Text(needsStartingResistance ? "Set this equipment’s starting resistance in Weight before calculating plates." : "Target must be at least the starting resistance and no more than 2,000 units.").font(.footnote).foregroundStyle(.secondary) }
                         Button("Calculate plates") { editing = false; calculate() }.disabled(!options.isValid).accessibilityIdentifier("tools.calculate")
                     }
                     Section {

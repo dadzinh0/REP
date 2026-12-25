@@ -10,7 +10,8 @@ enum REPUITestSupport {
         if ProcessInfo.processInfo.environment["REP_UI_KEEP"] != "1" {
             let scenario = ProcessInfo.processInfo.environment["REP_UI_SCENARIO"] ?? "ready"
             let exercise = REPExercise(id: "bench", name: "Bench Press", sets: 3, reps: "8–12", muscle: "Chest", rest: 90, increment: 2.5, loadType: "weighted")
-            let day = REPDay(id: "upper", name: "Upper", exercises: [exercise])
+            let exercises = scenario == "multi" ? [exercise, REPExercise(id: "row", name: "Seated Cable Row", sets: 3, reps: "8–12", muscle: "Back", rest: 90)] : [exercise]
+            let day = REPDay(id: "upper", name: "Upper", exercises: exercises)
             let program = REPProgram(id: "ui-plan", name: "Hypertrophy", days: [day])
             var backup = REPBackup(programs: [program], activeProgramId: program.id)
             backup.preferences.theme = ProcessInfo.processInfo.environment["REP_UI_THEME"] ?? "system"

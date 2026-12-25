@@ -9,12 +9,13 @@ struct REPLoadRules {
 
     init(equipment: REPEquipment, resistance: Double?, increment: Double,
          available: [Double], unit: String, options: REPTrainingOptions) {
+        let knownStartingResistance = equipment == .barbell || resistance != nil
         let minimum = equipment.usesPlates ? equipment.startingResistance(override: resistance, barWeight: unit == "lb" ? options.barLb : options.barKg) : 0
         self.minimum = minimum
         self.increment = increment
         if !available.isEmpty {
             self.available = Array(Set(available.filter { $0.isFinite && $0 >= minimum && $0 <= 2000 })).sorted()
-        } else if equipment.usesPlates {
+        } else if equipment.usesPlates && knownStartingResistance {
             // Bounded inventory of symmetric pairs, shared with the plate calculator.
             var reachable: Set<Int> = [0]
             for plate in (unit == "lb" ? options.platesLb : options.platesKg) where plate.weight.isFinite && plate.weight > 0 && plate.weight <= 100 && (0...20).contains(plate.pairs) {
@@ -27,9 +28,9 @@ struct REPLoadRules {
         } else {
             self.available = []
         }
-        constrained = !available.isEmpty || equipment.usesPlates
+        constrained = !available.isEmpty || (equipment.usesPlates && knownStartingResistance)
         explicitAvailability = !available.isEmpty
-        canRecommend = equipment != .fixedBarbell || !available.isEmpty
+        canRecommend = !available.isEmpty || (equipment != .fixedBarbell && (!equipment.usesPlates || knownStartingResistance))
     }
     private let constrained: Bool
     private let explicitAvailability: Bool
@@ -114,7 +115,14 @@ enum REPSmartProgression {
         }
         guard REPTraining.working(last.exercise).count >= exercise.targetSets,
               REPTraining.working(last.exercise).allSatisfy(\.isLogged) else { return nil }
-        return REPRecommendation(kind: .maintain, weight: baseline, title: "→ Maintain weight",
-            explanation: "Build toward the upper rep target on every working set before adding weight. Recorded effort and equipment availability are respected.")
+        let explanation: String
+        if logged.contains(where: { REPNumber.parse($0.rir ?? "").map { $0 <= 0 } == true }) {
+            explanation = "A working set was recorded with no reps in reserve. Repeat this load before increasing."
+        } else if REPTraining.reachedUpper(last.exercise, planned: exercise.targetSets, target: exercise.targetReps) {
+            explanation = "The rep target was reached. No higher configured load is available; keep this weight or check equipment settings."
+        } else {
+            explanation = "Build toward the upper rep target on every working set before adding weight."
+        }
+        return REPRecommendation(kind: .maintain, weight: baseline, title: "→ Maintain weight", explanation: explanation)
     }
 }
