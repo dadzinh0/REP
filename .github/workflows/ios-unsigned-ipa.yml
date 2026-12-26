@@ -51,6 +51,24 @@ jobs:
             -destination "platform=iOS Simulator,id=$DEVICE_ID" \
             -parallel-testing-enabled NO -resultBundlePath build/TestResults.xcresult \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO | tee build/xcode-test.log
+      - name: Record iPhone 11 cold launch
+        shell: bash
+        run: |
+          DEVICE_ID=$(xcrun simctl list devices -j | python3 -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["name"] == "REP iPhone 11" and d["state"] == "Booted"))')
+          xcrun simctl terminate "$DEVICE_ID" com.rep.workout || true
+          xcrun simctl io "$DEVICE_ID" recordVideo --codec=h264 "$RUNNER_TEMP/REP-cold-launch.mp4" &
+          RECORD_PID=$!
+          sleep 2
+          xcrun simctl launch "$DEVICE_ID" com.rep.workout
+          sleep 3
+          kill -INT "$RECORD_PID"
+          wait "$RECORD_PID" || true
+      - name: Retain launch recording
+        uses: actions/upload-artifact@v4
+        with:
+          name: REP-iPhone11-cold-launch
+          path: ${{ runner.temp }}/REP-cold-launch.mp4
+          retention-days: 1
       - name: Retain simulator build and test log
         if: always()
         uses: actions/upload-artifact@v4
