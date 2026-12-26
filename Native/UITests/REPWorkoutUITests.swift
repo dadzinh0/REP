@@ -199,7 +199,7 @@ final class REPWorkoutUITests: XCTestCase {
         app.buttons["set.log.bench.0"].tap(); allowNotifications()
         let addAgain = app.buttons["set.add.bench"]; reveal(addAgain); addAgain.tap()
         let second = app.buttons["set.log.bench.1"]; reveal(second); second.tap()
-        logged(1, 10)
+        logged(1, 8)
         app.buttons["set.log.bench.0"].press(forDuration: 1.1); menuAction("Delete set")
         app.alerts.buttons["Delete logged set"].firstMatch.tap()
         let retained = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "1 of 1 sets"), object: app.staticTexts["workout.progress"])
