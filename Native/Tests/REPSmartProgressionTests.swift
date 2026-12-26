@@ -139,7 +139,7 @@ final class REPSmartProgressionTests: XCTestCase {
         XCTAssertEqual(REPDesign.tabDuration(reduceMotion: true), 0)
         XCTAssertEqual(REPDesign.launchDuration(reduceMotion: true, restoring: false), 0)
         XCTAssertEqual(REPDesign.launchDuration(reduceMotion: false, restoring: true), 0)
-        XCTAssertEqual(REPDesign.launchDuration(reduceMotion: false, restoring: false), 0.55)
+        XCTAssertEqual(REPDesign.launchDuration(reduceMotion: false, restoring: false), 0.9)
     }
     func testAdditiveSettingsDecodeAndRoundTripPreserveOldFlags() throws {
         let old = try JSONDecoder().decode(REPTrainingOptions.self, from: Data("{\"progression\":true,\"deload\":false}".utf8))
