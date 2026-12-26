@@ -35,9 +35,17 @@ The original PWA files remain at the repository root as a fallback and as the so
 
 ## Training tools
 
+### V2.4 preview
+
+V2.4 remains a development preview for user review; it is not an official release. See [DESIGN.md](DESIGN.md) for the native visual system and [V2.4-VALIDATION.md](V2.4-VALIDATION.md) for the validation gate and delivery evidence location. The manual workflow on `develop/v2.4` uses a standard macOS runner, discovers an installed iOS 18+ runtime for iPhone 11, and packages a separately named preview artifact. It does not publish a release or overwrite the local stable IPA.
+
+Smart inline suggestions default on under Training options; existing automatic double-progression and legacy deload preferences retain their saved values. Apply a suggestion to change remaining working sets, or keep the previous weight. Manual changes take precedence. Missing logs and skipped sets do not mean failure. Configurable return advice describes a logging gap and suggests considering lower load and volume. New load adjustments, suggestions and warm-ups use equipment-specific minimums and available loads; configure per-exercise resistance for different bars or gyms. History is preserved. Presets offer 17 kg and 20 kg bars alongside custom resistance.
+
+The following describes the retained earlier training tools; V2.4's inline suggestions are independent of the opt-in automatic progression preference.
+
 The three tabs remain Workout, Program and History. New training options are opt-in under **Program → ⋯ → Training options**. Double progression and deload suggestions both default to off. Configure each exercise's weight increment in its existing editor. New sessions prefill the previous weights and the lower end of the rep target. Use −/+ next to reps, tap the circle to complete a set and start rest, or tap a number for manual editing. Clearing reps still prevents completion.
 
-Double progression applies the configured increment to the next session when all previous working sets reached the current upper target at the same weight. Mixed-load sessions do not automatically increase. Deload suggestions require consecutive sessions at the same weight missing the lower rep target or planned set count. They only change remaining pending working sets after confirmation. Individual edits and the exercise menu's working-weight override always remain available.
+Double progression applies the configured increment to the next session when all previous working sets reached the current upper target at the same weight. Mixed-load sessions do not automatically increase. Deload suggestions require consecutive, fully logged comparable sessions at the same weight missing the lower rep target. They only change remaining pending working sets after confirmation. Individual edits and the exercise menu's working-weight override always remain available.
 
 Each Workout exercise's **⋯** opens the working-weight override, warm-up calculator, plate calculator and records. Warm-up percentages, reps and rounding are customizable; pending warm-ups can be replaced without removing logged warm-ups. Warm-ups never contribute to working-set counts, progression, records or volume. Plate inventories are finite pairs, maintained separately for kg and lb. The calculator returns a symmetric load at or below target and explicitly reports any shortfall. Calculations run only on request.
 

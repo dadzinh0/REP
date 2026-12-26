@@ -15,9 +15,19 @@ struct REPTrainingSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Smart suggestions") {
+                    REPTrainingToggle(title: "Show suggestions", isOn: $options.smartSuggestions, identifier: "settings.smartSuggestions")
+                    REPTrainingToggle(title: "Suggest a lighter return", isOn: $options.returnSuggestions, identifier: "settings.returnSuggestions")
+                    if options.returnSuggestions {
+                        Stepper("After \(options.returnAfterDays) days without logs", value: $options.returnAfterDays, in: 7...180)
+                        Stepper("Consider \(Int(options.returnReductionPercent))% less load", value: $options.returnReductionPercent, in: 5...30)
+                    }
+                    Text("Suggestions are optional. Missing logs do not prove inactivity. Apply a suggestion to change remaining working sets, or keep your own weight.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Section {
                     REPTrainingToggle(title: "Double progression", isOn: $options.progression, identifier: "settings.progression")
-                    Text("Increase the next session’s weight when every working set reaches the upper rep target at the same load. Set each exercise’s increment in its editor; edit any suggested weight during training.")
+                    Text("Automatically prefill the next achievable load when every working set reaches the upper target at the same weight. This existing preference is independent of inline suggestions.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
@@ -25,7 +35,7 @@ struct REPTrainingSettingsView: View {
                     if options.deload {
                         Stepper("After \(options.failureThreshold) missed sessions", value: $options.failureThreshold, in: 1...10)
                         Stepper("Reduce by \(Int(options.reductionPercent))%", value: $options.reductionPercent, in: 1...50, step: 1)
-                        Text("A miss means fewer than the planned working sets, or reps below the lower target. Skipped exercises do not count. You confirm each deload before any weight changes.")
+                        Text("A miss requires a fully logged session below the lower rep target or an explicitly failed set. Unlogged and skipped sets are unknown. You confirm each deload before any weight changes.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -42,6 +52,7 @@ struct REPTrainingSettingsView: View {
                     REPPlateSettings(options: $options, unit: unit, focus: $editing)
                 }
             }
+            .modifier(REPScreenStyle())
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Training options").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -62,8 +73,7 @@ struct REPWarmupSettings: View {
     var body: some View {
         ForEach(options.warmupPercentages.indices, id: \.self) { index in
             HStack {
-                TextField("Percent", value: $options.warmupPercentages[index], format: .number)
-                    .keyboardType(.decimalPad).focused(focus).frame(width: 45)
+                REPDecimalField("Percent", value: $options.warmupPercentages[index], focus: focus).frame(width: 45)
                 Text("%").foregroundStyle(.secondary)
                 Stepper("\(options.warmupReps[index]) reps", value: $options.warmupReps[index], in: 1...30)
                 Button { options.warmupPercentages.remove(at: index); options.warmupReps.remove(at: index) } label: { Image(systemName: "minus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }
@@ -76,8 +86,8 @@ struct REPWarmupSettings: View {
         HStack {
             Text("Round down to")
             Spacer()
-            if unit == "kg" { TextField("kg", value: $options.roundingKg, format: .number).multilineTextAlignment(.trailing).keyboardType(.decimalPad).focused(focus) }
-            else { TextField("lb", value: $options.roundingLb, format: .number).multilineTextAlignment(.trailing).keyboardType(.decimalPad).focused(focus) }
+            if unit == "kg" { REPDecimalField("kg", value: $options.roundingKg, focus: focus).multilineTextAlignment(.trailing) }
+            else { REPDecimalField("lb", value: $options.roundingLb, focus: focus).multilineTextAlignment(.trailing) }
             Text(unit).foregroundStyle(.secondary)
         }
     }
@@ -91,15 +101,23 @@ struct REPPlateSettings: View {
     private var bar: Binding<Double> { unit == "kg" ? $options.barKg : $options.barLb }
     private var plates: Binding<[REPPlate]> { unit == "kg" ? $options.platesKg : $options.platesLb }
     var body: some View {
+        if showBar && unit == "kg" {
+            HStack {
+                Text("Bar presets")
+                Spacer()
+                Button { bar.wrappedValue = 17 } label: { Text("17 kg").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.borderless)
+                Button { bar.wrappedValue = 20 } label: { Text("20 kg").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.borderless)
+            }
+        }
         if showBar { HStack {
             Text("Barbell")
-            TextField("Weight", value: bar, format: .number).keyboardType(.decimalPad).focused(focus).multilineTextAlignment(.trailing)
+            REPDecimalField("Weight", value: bar, focus: focus).multilineTextAlignment(.trailing)
             Text(unit).foregroundStyle(.secondary)
         }
         }
         ForEach(plates.wrappedValue.indices, id: \.self) { index in
             HStack {
-                TextField("Plate", value: plates[index].weight, format: .number).keyboardType(.decimalPad).focused(focus).frame(width: 55)
+                REPDecimalField("Plate", value: plates[index].weight, focus: focus).frame(width: 55)
                 Text(unit).foregroundStyle(.secondary)
                 Stepper("\(plates.wrappedValue[index].pairs) pairs", value: plates[index].pairs, in: 0...20)
                 Button { plates.wrappedValue.remove(at: index) } label: { Image(systemName: "minus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }
@@ -149,11 +167,18 @@ struct REPExerciseToolsView: View {
         _tool = State(initialValue: initialTool == "plates" && !inferred.usesPlates ? "weight" : initialTool)
     }
     private var exercise: REPWorkoutExercise? { store.activeWorkout?.exercises.first { $0.exerciseId == exerciseID } }
-    private var warmups: [REPSet] { REPTraining.warmups(weight: weight, unit: store.unit, options: options) }
+    private var loadRules: REPLoadRules {
+        REPLoadRules(equipment: equipment, resistance: customResistance ? resistance : nil, increment: increment,
+                     available: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) }, unit: store.unit, options: options)
+    }
+    private var warmups: [REPSet] { REPTraining.warmups(weight: weight, unit: store.unit, options: options, rules: loadRules) }
+    private var needsStartingResistance: Bool {
+        equipment.usesPlates && equipment != .barbell && !customResistance
+    }
     private var starting: Double { equipment.startingResistance(override: customResistance ? resistance : nil, barWeight: store.unit == "kg" ? options.barKg : options.barLb) }
     private var validResistance: Bool { !customResistance || (resistance.isFinite && (0...2000).contains(resistance)) }
     private func calculate() {
-        guard equipment.usesPlates, validResistance else { plateResult = nil; return }
+        guard equipment.usesPlates, validResistance, !needsStartingResistance else { plateResult = nil; return }
         plateResult = REPTraining.plates(target: weight, bar: starting,
             inventory: store.unit == "kg" ? options.platesKg : options.platesLb)
     }
@@ -169,17 +194,39 @@ struct REPExerciseToolsView: View {
                 if tool != "progress" {
                     Section("Working weight") {
                         HStack {
-                            Button { controlFeedback &+= 1; weight = REPEquipment.adjustedWeight(weight, direction: -1, increment: increment, available: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) }); editing = false } label: { Image(systemName: "minus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel("Decrease working weight")
-                            TextField("Weight", value: $weight, format: .number).keyboardType(.decimalPad).focused($editing)
+                            Button { controlFeedback &+= 1; weight = loadRules.adjusted(weight, direction: -1); editing = false } label: { Image(systemName: "minus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel("Decrease working weight")
+                            REPDecimalField("Weight", value: $weight, focus: $editing)
                                 .multilineTextAlignment(.center).accessibilityIdentifier("tools.weight")
                             Text(store.unit).foregroundStyle(.secondary)
-                            Button { controlFeedback &+= 1; weight = REPEquipment.adjustedWeight(weight, direction: 1, increment: increment, available: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) }); editing = false } label: { Image(systemName: "plus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel("Increase working weight")
+                            Button { controlFeedback &+= 1; weight = loadRules.adjusted(weight, direction: 1); editing = false } label: { Image(systemName: "plus.circle").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel("Increase working weight")
                         }
                         if tool == "weight" {
-                            Button("Use for remaining sets") { store.setWorkingWeight(exerciseID: exerciseID, weight: weight); dismiss() }
-                                .disabled(!weight.isFinite || weight < 0).accessibilityIdentifier("tools.applyWeight")
+                            Button("Use for remaining sets") {
+                                store.saveEquipment(exerciseID: exerciseID, equipment: equipment, startingResistance: equipment.usesPlates && customResistance ? resistance : nil)
+                                store.saveAvailableWeights(exerciseID: exerciseID, weights: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) })
+                                store.setWorkingWeight(exerciseID: exerciseID, weight: weight); dismiss()
+                            }
+                                .disabled(!validResistance || !loadRules.accepts(weight)).accessibilityIdentifier("tools.applyWeight")
+                            if !loadRules.accepts(weight) {
+                                Text("Choose an available weight of at least \(REPTraining.number(loadRules.minimum)) \(store.unit), including starting resistance.").font(.footnote)
+                            }
                             Text("Logged sets stay unchanged. Tap a weight in the workout to edit just that set.").font(.footnote).foregroundStyle(.secondary)
                         }
+                    }
+                }
+                if tool == "plates" && equipment.usesPlates {
+                    Section("Plates on each side") {
+                        if let result = plateResult {
+                            Text(result.perSide.isEmpty ? "Starting resistance only" : result.perSide.map(REPTraining.number).joined(separator: " + ") + " " + store.unit)
+                                .font(.headline).monospacedDigit().accessibilityIdentifier("tools.plateResult")
+                            LabeledContent("Total including starting resistance", value: REPTraining.number(result.actual) + " " + store.unit)
+                            if result.remainder > 0.001 { Text("\(REPTraining.number(result.remainder)) \(store.unit) below target with this inventory.").font(.footnote).foregroundStyle(.secondary) }
+                        } else { Text(needsStartingResistance ? "Set this equipment’s starting resistance in Weight before calculating plates." : "Target must be at least the starting resistance and no more than 2,000 units.").font(.footnote).foregroundStyle(.secondary) }
+                        Button("Calculate plates") { editing = false; calculate() }.disabled(!options.isValid).accessibilityIdentifier("tools.calculate")
+                    }
+                    Section {
+                        DisclosureGroup("Available plates") { REPPlateSettings(options: $options, unit: store.unit, focus: $editing, showBar: false) }
+                        Button("Save plate settings") { store.saveTrainingOptions(options); calculate() }.disabled(!options.isValid)
                     }
                 }
                 if tool == "weight" || tool == "plates" {
@@ -188,7 +235,10 @@ struct REPExerciseToolsView: View {
                         TextField("Available weights, separated by semicolons", text: $availableText)
                             .focused($editing).accessibilityIdentifier("equipment.availableWeights")
                         Text("Optional: 5; 7,5; 10. Quick buttons select the next available weight.").font(.footnote).foregroundStyle(.secondary)
-                        HStack { Text("Quick weight increment"); TextField("Increment", value: $increment, format: .number).keyboardType(.decimalPad).focused($editing) }
+                        if equipment == .fixedBarbell {
+                            Text("List your fixed bars to enable load recommendations. Manual logging remains available without setup.").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        HStack { Text("Quick weight increment"); REPDecimalField("Increment", value: $increment, focus: $editing) }
                         Button("Use equipment default increment") { increment = REPTraining.convert(equipment.defaultIncrement, from: "kg", to: store.unit) }
                         Button("Save equipment") {
                             store.saveAvailableWeights(exerciseID: exerciseID, weights: availableText.split(separator: ";").compactMap { REPNumber.parse(String($0).trimmingCharacters(in: .whitespaces)) })
@@ -199,7 +249,7 @@ struct REPExerciseToolsView: View {
                 }
                 if tool == "warmup" {
                     Section("Warm-up sets") {
-                        if warmups.isEmpty { Text("Enter a working weight above zero to calculate warm-ups.").foregroundStyle(.secondary) }
+                        if warmups.isEmpty { Text(needsStartingResistance ? "Set this equipment’s starting resistance in Weight before generating warm-ups." : "Enter a working weight above the equipment minimum to calculate warm-ups.").foregroundStyle(.secondary) }
                         ForEach(warmups) { set in Text("\(set.weight) \(store.unit) × \(set.reps)").monospacedDigit() }
                         Button("Add warm-ups to workout") {
                             store.saveTrainingOptions(options); store.addWarmups(exerciseID: exerciseID, sets: warmups); dismiss()
@@ -209,28 +259,13 @@ struct REPExerciseToolsView: View {
                         DisclosureGroup("Customize warm-ups") { REPWarmupSettings(options: $options, unit: store.unit, focus: $editing) }
                     } footer: { Text("Unlogged warm-ups are replaced; logged ones stay. Warm-ups do not affect working-set totals, progression or records.") }
                 }
-                if tool == "plates" && equipment.usesPlates {
-                    Section("Plates on each side") {
-                        if let result = plateResult {
-                            Text(result.perSide.isEmpty ? "Starting resistance only" : result.perSide.map(REPTraining.number).joined(separator: " + ") + " " + store.unit)
-                                .font(.headline).monospacedDigit().accessibilityIdentifier("tools.plateResult")
-                            LabeledContent("Total including starting resistance", value: REPTraining.number(result.actual) + " " + store.unit)
-                            if result.remainder > 0.001 { Text("\(REPTraining.number(result.remainder)) \(store.unit) below target with this inventory.").font(.footnote).foregroundStyle(.secondary) }
-                        } else { Text("Target must be at least the starting resistance and no more than 2,000 units.").font(.footnote).foregroundStyle(.secondary) }
-                        Button("Calculate plates") { editing = false; calculate() }.disabled(!options.isValid).accessibilityIdentifier("tools.calculate")
-                    }
-                    Section {
-                        DisclosureGroup("Available plates") { REPPlateSettings(options: $options, unit: store.unit, focus: $editing, showBar: false) }
-                        Button("Save plate settings") { store.saveTrainingOptions(options); calculate() }.disabled(!options.isValid)
-                    }
-                }
                 if tool == "progress" {
                     Section("Double progression") {
                         REPTrainingToggle(title: "Double progression", isOn: $options.progression, identifier: "progress.enabled")
                         if let exercise { Text(store.progressionSummary(for: exercise)).font(.subheadline).accessibilityIdentifier("progress.reason") }
                         HStack {
                             Text("Weight increment")
-                            TextField("Increment", value: $increment, format: .number).keyboardType(.decimalPad).focused($editing)
+                            REPDecimalField("Increment", value: $increment, focus: $editing)
                                 .multilineTextAlignment(.trailing).accessibilityIdentifier("progress.increment")
                             Text(store.unit).foregroundStyle(.secondary)
                         }
@@ -242,7 +277,7 @@ struct REPExerciseToolsView: View {
                             Stepper("After \(options.failureThreshold) missed sessions", value: $options.failureThreshold, in: 1...10)
                             Stepper("Reduce by \(Int(options.reductionPercent))%", value: $options.reductionPercent, in: 1...50)
                         }
-                        Text("A miss is fewer than the planned sets or reps below the lower target. Reps within your range are not a failure. Deloads require confirmation; settings apply across exercises.").font(.footnote).foregroundStyle(.secondary)
+                        Text("Only fully logged, comparable sessions below target count. Unlogged sets and skipped exercises do not count as failure. Apply a suggestion to confirm a reduction.").font(.footnote).foregroundStyle(.secondary)
                     }
                     Section { Button("Records and graphs") { showRecords = true } }
                 }
@@ -250,7 +285,7 @@ struct REPExerciseToolsView: View {
             .task(id: tool) { if tool == "plates" { calculate() } }
             .sensoryFeedback(.selection, trigger: controlFeedback)
             .onChange(of: weight) { _, _ in plateResult = nil }
-            .onAppear { availableText = (store.definition(for: exerciseID)?.availableWeights ?? []).map { REPTraining.number($0) }.joined(separator: "; ") }
+            .onAppear { availableText = (store.definition(for: exerciseID)?.availableWeights ?? exercise?.availableWeights ?? []).map { REPTraining.number($0) }.joined(separator: "; ") }
             .onChange(of: equipment) { _, value in plateResult = nil; if tool == "plates" && !value.usesPlates { tool = "weight" } }
             .onChange(of: resistance) { _, _ in plateResult = nil }
             .onChange(of: customResistance) { _, _ in plateResult = nil }
@@ -260,6 +295,7 @@ struct REPExerciseToolsView: View {
             }
             .onChange(of: increment) { _, value in store.setIncrement(exerciseID: exerciseID, increment: value) }
             .onDisappear { store.flushPendingSave() }
+            .modifier(REPScreenStyle())
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(exercise?.name ?? "Exercise").navigationBarTitleDisplayMode(.inline)
             .toolbar {

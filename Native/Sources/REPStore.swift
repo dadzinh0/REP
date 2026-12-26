@@ -9,6 +9,8 @@ final class REPStore: ObservableObject {
     @Published var errorMessage: String?
     @Published private(set) var recoveryData: Data?
     @Published private(set) var recoveryDiagnostic: String?
+    @Published private(set) var weightValidation: [String: String] = [:]
+    @Published private(set) var dismissedSuggestions: Set<String> = []
 
     private let fileURL: URL
     private let notifications = UNUserNotificationCenter.current()
@@ -161,16 +163,22 @@ final class REPStore: ObservableObject {
     func startWorkout(day: REPDay) {
         guard let program = activeProgram else { return }
         guard activeWorkout == nil else { return }
+        dismissedSuggestions = []
+        weightValidation = [:]
         let exercises = day.exercises.map { exercise in
             let previous = performances(for: exercise.id).last(where: { !$0.exercise.skipped && $0.exercise.sets.contains { !$0.warmup && $0.isLogged && REPNumber.parse($0.weight) != nil } })
             let oldSets = previous.map { REPTraining.working($0.exercise) } ?? []
             let increase = backup.preferences.training.progression && (exercise.loadType ?? "weighted") == "weighted" &&
+                previous.map { $0.exercise.targetSets == exercise.sets && $0.exercise.targetReps == exercise.reps &&
+                    (!backup.preferences.training.returnSuggestions || Date().timeIntervalSince($0.date) < Double(backup.preferences.training.returnAfterDays) * 86400) } == true &&
                 previous.map { REPTraining.reachedUpper($0.exercise, planned: exercise.sets, target: exercise.reps) } == true
             let sets = (0..<exercise.sets).map { index -> REPSet in
                 let source = oldSets.indices.contains(index) ? oldSets[index] : oldSets.last
                 let usableSource = source.flatMap { REPNumber.parse($0.weight) != nil ? $0 : nil } ?? oldSets.last(where: { $0.isLogged && REPNumber.parse($0.weight) != nil })
                 let weight = usableSource.flatMap { REPNumber.parse($0.weight) }.map { raw in
-                    REPTraining.convert(raw, from: previous?.unit ?? unit, to: unit) + (increase ? max(0, exercise.increment) : 0)
+                    let baseline = REPTraining.convert(raw, from: previous?.unit ?? unit, to: unit)
+                    let rules = REPLoadRules(equipment: exercise.resolvedEquipment, resistance: exercise.startingResistance, increment: exercise.increment, available: exercise.availableWeights ?? [], unit: unit, options: backup.preferences.training)
+                    return increase ? (rules.increased(baseline) ?? baseline) : baseline
                 }
                 return REPSet(weight: weight.map(REPTraining.number) ?? "", reps: REPTraining.repRange(exercise.reps).map { String(increase ? $0.lowerBound : max($0.lowerBound, min($0.upperBound, Int(usableSource?.reps ?? "") ?? $0.lowerBound))) } ?? "")
             }
@@ -189,6 +197,10 @@ final class REPStore: ObservableObject {
     }
 
     func updateSet(exerciseIndex: Int, setIndex: Int, weight: String? = nil, reps: String? = nil) {
+        if let weight, let exercise = activeWorkout?.exercises[safeIndex: exerciseIndex], let set = exercise.sets[safeIndex: setIndex] {
+            weightValidation[set.id] = weight.isEmpty || REPNumber.parse(weight).map({ loadRules(for: exercise).accepts($0) }) == true ? nil : weightValidationMessage(for: exercise)
+            dismissedSuggestions.insert(exercise.exerciseId)
+        }
         update(debounced: true) { data in
             guard data.activeWorkout?.exercises.indices.contains(exerciseIndex) == true,
                   data.activeWorkout?.exercises[exerciseIndex].sets.indices.contains(setIndex) == true else { return }
@@ -203,6 +215,13 @@ final class REPStore: ObservableObject {
               workout.exercises[exerciseIndex].sets.indices.contains(setIndex) else { return }
         let set = workout.exercises[exerciseIndex].sets[setIndex]
         guard set.canComplete else { return }
+        if !set.isLogged, !set.weight.isEmpty {
+            let exercise = workout.exercises[exerciseIndex]
+            guard let value = REPNumber.parse(set.weight), loadRules(for: exercise).accepts(value) else {
+                weightValidation[set.id] = weightValidationMessage(for: exercise)
+                return
+            }
+        }
         if set.isLogged {
             // Correct reps without undoing the set or restarting rest on every tap.
             if let reps = Int(set.reps), reps > 0 { adjustReps(exerciseIndex: exerciseIndex, setIndex: setIndex, by: -1) }
@@ -470,13 +489,14 @@ extension REPStore {
 
     func deloadWeight(for exercise: REPWorkoutExercise) -> Double? {
         let options = backup.preferences.training
-        guard options.deload, (exercise.loadType ?? "weighted") == "weighted" else { return nil }
-        let recent = Array(performances(for: exercise.exerciseId).filter { !$0.exercise.skipped && REPTraining.working($0.exercise).contains { $0.isLogged } }.suffix(options.failureThreshold))
+        guard options.smartSuggestions, options.deload, (exercise.loadType ?? "weighted") == "weighted" else { return nil }
+        let recent = Array(performances(for: exercise.exerciseId).suffix(options.failureThreshold))
         guard recent.count == options.failureThreshold,
               let last = recent.last,
               let rawWeight = REPTraining.working(last.exercise).first(where: { $0.isLogged }).flatMap({ REPNumber.parse($0.weight) }), rawWeight > 0 else { return nil }
         let baseline = REPTraining.convert(rawWeight, from: last.unit, to: unit)
         guard recent.allSatisfy({ performance in
+            performance.exercise.targetSets == exercise.targetSets && performance.exercise.targetReps == exercise.targetReps &&
             REPTraining.failed(performance.exercise, planned: exercise.targetSets, target: exercise.targetReps) &&
             REPTraining.working(performance.exercise).filter { $0.isLogged }.allSatisfy { set in
                 guard let weight = REPNumber.parse(set.weight) else { return false }
@@ -485,11 +505,15 @@ extension REPStore {
         }) else { return nil }
         // A changed working weight (including a confirmed deload) suppresses repeat suggestions.
         guard exercise.sets.filter({ !$0.warmup }).allSatisfy({ !$0.isLogged && abs((REPNumber.parse($0.weight) ?? 0) - baseline) < 0.01 }) else { return nil }
-        return baseline * (1 - options.reductionPercent / 100)
+        guard let lower = loadRules(for: exercise).reduced(baseline, percent: options.reductionPercent) else { return nil }
+        return lower
     }
 
     func setWorkingWeight(exerciseID: String, weight: Double) {
         guard weight.isFinite, weight >= 0 else { return }
+        guard let exercise = activeWorkout?.exercises.first(where: { $0.exerciseId == exerciseID }), loadRules(for: exercise).accepts(weight) else { return }
+        dismissedSuggestions.insert(exerciseID)
+        for set in exercise.sets where !set.warmup && set.status == .pending { weightValidation[set.id] = nil }
         update { data in
             guard var workout = data.activeWorkout, let e = workout.exercises.firstIndex(where: { $0.exerciseId == exerciseID }) else { return }
             for s in workout.exercises[e].sets.indices where !workout.exercises[e].sets[s].warmup && workout.exercises[e].sets[s].status == .pending {
@@ -553,7 +577,7 @@ extension REPStore {
 
 extension REPStore {
     func setIncrement(exerciseID: String, increment: Double) {
-        guard increment.isFinite, (0...100).contains(increment) else { return }
+        guard increment.isFinite, increment >= 0 else { return }
         update(debounced: true) { data in
             for p in data.programs.indices {
                 for d in data.programs[p].days.indices {
@@ -570,13 +594,41 @@ extension REPStore {
         guard backup.preferences.training.progression else { return "Progression is off. Previous weights repeat." }
         guard (exercise.loadType ?? "weighted") == "weighted" else { return "Automatic load increases apply to weighted exercises." }
         if REPTraining.reachedUpper(exercise, planned: exercise.targetSets, target: exercise.targetReps) {
-            return "Next session: +" + REPTraining.number(exercise.increment) + " " + unit + ". All working sets reached " + String(range.upperBound) + " reps."
+            if let weight = REPTraining.working(exercise).first.flatMap({ REPNumber.parse($0.weight) }), let next = loadRules(for: exercise).increased(weight) {
+                return "Next achievable load: " + REPTraining.number(next) + " " + unit + ". All working sets reached " + String(range.upperBound) + " reps."
+            }
+            return "All working sets reached " + String(range.upperBound) + " reps. Check available loads before increasing."
         }
-        return "Next: +" + REPTraining.number(exercise.increment) + " " + unit + " when all " + String(exercise.targetSets) + " sets reach " + String(range.upperBound) + " reps at the same weight."
+        return "Reach " + String(range.upperBound) + " reps on all " + String(exercise.targetSets) + " working sets at the same load. Then use the next achievable weight."
     }
 }
 
 extension REPStore {
+    func loadRules(for exercise: REPWorkoutExercise) -> REPLoadRules {
+        REPLoadRules(equipment: equipment(for: exercise), resistance: startingResistance(for: exercise), increment: exercise.increment,
+                     available: definition(for: exercise.exerciseId)?.availableWeights ?? exercise.availableWeights ?? [], unit: unit, options: backup.preferences.training)
+    }
+    func weightValidationMessage(for exercise: REPWorkoutExercise) -> String {
+        "Use an available load of at least " + REPTraining.number(loadRules(for: exercise).minimum) + " " + unit + ". Check equipment settings."
+    }
+    func recommendation(for exercise: REPWorkoutExercise, now: Date = Date()) -> REPRecommendation? {
+        guard !dismissedSuggestions.contains(exercise.exerciseId) else { return nil }
+        return REPSmartProgression.recommendation(exercise: exercise, history: performances(for: exercise.exerciseId), unit: unit,
+                                                options: backup.preferences.training, rules: loadRules(for: exercise), now: now)
+    }
+    func ignoreRecommendation(exerciseID: String) { dismissedSuggestions.insert(exerciseID) }
+    func applyRecommendation(for exercise: REPWorkoutExercise) {
+        guard let suggestion = recommendation(for: exercise) else { return }
+        setWorkingWeight(exerciseID: exercise.exerciseId, weight: suggestion.weight)
+        if suggestion.kind == .progress, let range = REPTraining.repRange(exercise.targetReps),
+           let index = activeWorkout?.exercises.firstIndex(where: { $0.exerciseId == exercise.exerciseId }) {
+            update { data in
+                for s in data.activeWorkout!.exercises[index].sets.indices where !data.activeWorkout!.exercises[index].sets[s].warmup && !data.activeWorkout!.exercises[index].sets[s].isLogged {
+                    data.activeWorkout!.exercises[index].sets[s].reps = String(range.lowerBound)
+                }
+            }
+        }
+    }
     func definition(for exerciseID: String) -> REPExercise? {
         backup.programs.flatMap(\.days).flatMap(\.exercises).first { $0.id == exerciseID }
     }
@@ -630,8 +682,7 @@ extension REPStore {
         let exercise = workout.exercises[exerciseIndex]
         guard exercise.sets.indices.contains(setIndex) else { return }
         let current = REPNumber.parse(exercise.sets[setIndex].weight) ?? 0
-        let weights = (definition(for: exercise.exerciseId)?.availableWeights ?? exercise.availableWeights ?? []).filter { $0.isFinite && $0 >= 0 }.sorted()
-        let next = REPEquipment.adjustedWeight(current, direction: direction, increment: exercise.increment, available: weights)
+        let next = loadRules(for: exercise).adjusted(current, direction: direction)
         updateSet(exerciseIndex: exerciseIndex, setIndex: setIndex, weight: REPTraining.number(next))
         flushPendingSave()
     }
@@ -648,4 +699,8 @@ extension REPStore {
             }
         }
     }
+}
+
+private extension Array {
+    subscript(safeIndex index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

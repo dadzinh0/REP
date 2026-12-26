@@ -8,7 +8,7 @@ struct REPHistoryView: View {
     var body: some View {
         List {
             Group {
-                Button { showInsights = true } label: { Label("Records & volume", systemImage: "chart.xyaxis.line") }
+                Button { showInsights = true } label: { Label("Records & volume", systemImage: "chart.xyaxis.line").foregroundStyle(REPDesign.text).frame(minHeight: 44) }
                     .accessibilityIdentifier("history.insights")
                 if store.history.isEmpty {
                     REPEmptyState(title: "No workouts yet", detail: "Finished sessions will be saved here.")
@@ -20,37 +20,37 @@ struct REPHistoryView: View {
                                     Text(Date(timeIntervalSince1970: workout.startedAt / 1000).formatted(.dateTime.day()))
                                         .font(.title3.bold().monospacedDigit())
                                     Text(Date(timeIntervalSince1970: workout.startedAt / 1000).formatted(.dateTime.month(.abbreviated)))
-                                        .font(.system(size: 9, weight: .bold)).tracking(0.8).foregroundStyle(.secondary).textCase(.uppercase)
+                                        .font(.caption2.weight(.semibold)).tracking(0.8).foregroundStyle(.secondary).textCase(.uppercase)
                                 }
-                                .frame(width: 45, height: 48)
-                                .background(REPBrand.red.opacity(0.09), in: RoundedRectangle(cornerRadius: 11))
+                                .frame(width: 52, height: 56)
+                                .overlay(alignment: .trailing) {
+                                    Rectangle().fill(REPDesign.rule).frame(width: 1, height: 36).offset(x: 5)
+                                }
+
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(workout.dayName).font(.headline).foregroundStyle(.primary)
-                                    Text(workout.programName).font(.caption).foregroundStyle(.secondary)
-                                    Text(summary(workout)).font(.caption).foregroundStyle(.tertiary)
+                                    Text(workout.dayName).font(.title3.weight(.semibold)).foregroundStyle(.primary)
+                                    Text(workout.programName + " · " + summary(workout)).font(.footnote).foregroundStyle(REPDesign.secondaryText)
                                 }
                                 Spacer(minLength: 4)
                                 Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
                             }
-                            .padding(13)
-                            .background(.background, in: RoundedRectangle(cornerRadius: 16))
-                            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.quaternary, lineWidth: 1))
+                            .padding(.vertical, 16)
+
+
                         }
                         .accessibilityIdentifier("history.workout." + workout.id)
-                        .buttonStyle(.plain)
+                        .buttonStyle(REPQuietActionStyle())
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button("Delete", role: .destructive) { store.deleteWorkout(workout.id) } }
                     }
                 }
             }
 
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .listStyle(.plain)
+        .modifier(REPScreenStyle())
         .navigationTitle("History")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { showInsights = true } label: { Image(systemName: "chart.xyaxis.line") }.accessibilityLabel("Records and training volume")
-            }
             ToolbarItem(placement: .topBarTrailing) { REPThemeMenu(store: store) }
         }
         .sheet(isPresented: $showInsights) { REPInsightsView(store: store) }

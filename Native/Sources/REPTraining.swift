@@ -7,6 +7,10 @@ struct REPPlate: Codable, Identifiable, Equatable {
 }
 
 struct REPTrainingOptions: Codable, Equatable {
+    var smartSuggestions = true
+    var returnSuggestions = true
+    var returnAfterDays = 21
+    var returnReductionPercent = 15.0
     var progression = false
     var deload = false
     var failureThreshold = 3
@@ -21,6 +25,7 @@ struct REPTrainingOptions: Codable, Equatable {
     var roundingLb = 5.0
 
     enum CodingKeys: String, CodingKey {
+        case smartSuggestions, returnSuggestions, returnAfterDays, returnReductionPercent
         case progression, deload, failureThreshold, reductionPercent, barKg, barLb, platesKg, platesLb
         case warmupPercentages, warmupReps, roundingKg, roundingLb
     }
@@ -28,6 +33,10 @@ struct REPTrainingOptions: Codable, Equatable {
     init(from decoder: Decoder) throws {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        smartSuggestions = try c.decodeIfPresent(Bool.self, forKey: .smartSuggestions) ?? smartSuggestions
+        returnSuggestions = try c.decodeIfPresent(Bool.self, forKey: .returnSuggestions) ?? returnSuggestions
+        returnAfterDays = try c.decodeIfPresent(Int.self, forKey: .returnAfterDays) ?? returnAfterDays
+        returnReductionPercent = try c.decodeIfPresent(Double.self, forKey: .returnReductionPercent) ?? returnReductionPercent
         progression = try c.decodeIfPresent(Bool.self, forKey: .progression) ?? progression
         deload = try c.decodeIfPresent(Bool.self, forKey: .deload) ?? deload
         failureThreshold = try c.decodeIfPresent(Int.self, forKey: .failureThreshold) ?? failureThreshold
@@ -42,6 +51,7 @@ struct REPTrainingOptions: Codable, Equatable {
         roundingLb = try c.decodeIfPresent(Double.self, forKey: .roundingLb) ?? roundingLb
     }
     var isValid: Bool {
+        (7...180).contains(returnAfterDays) && returnReductionPercent.isFinite && (5...30).contains(returnReductionPercent) &&
         (1...10).contains(failureThreshold) && reductionPercent.isFinite && (1...50).contains(reductionPercent) &&
         [barKg, barLb, roundingKg, roundingLb].allSatisfy { $0.isFinite && $0 > 0 && $0 <= 500 } &&
         [platesKg, platesLb].allSatisfy { plates in
@@ -71,22 +81,31 @@ enum REPTraining {
         let sets = working(exercise)
         guard !exercise.skipped, planned > 0, sets.count >= planned, let range = repRange(target),
               let weight = sets.first.flatMap({ REPNumber.parse($0.weight) }), weight > 0 else { return false }
-        return sets.allSatisfy { $0.status == .completed && (Int($0.reps) ?? 0) >= range.upperBound && REPNumber.parse($0.weight) == weight }
+        return sets.allSatisfy { $0.status == .completed && (Int($0.reps) ?? 0) >= range.upperBound && REPNumber.parse($0.weight) == weight && ($0.rir == nil || (REPNumber.parse($0.rir ?? "").map { $0 >= 1 } ?? false)) }
     }
     static func failed(_ exercise: REPWorkoutExercise, planned: Int, target: String) -> Bool {
         let sets = working(exercise)
         guard !exercise.skipped, !sets.isEmpty, let range = repRange(target),
               sets.contains(where: { $0.isLogged }) else { return false }
-        return sets.count < planned || sets.contains { $0.status == .failed || !$0.isLogged || (Int($0.reps) ?? 0) < range.lowerBound }
+        // Partial logs and skipped sets are unknown, never evidence of failure.
+        guard sets.count >= planned, sets.allSatisfy({ $0.isLogged && Int($0.reps) != nil }) else { return false }
+        return sets.contains { $0.status == .failed || (Int($0.reps) ?? 0) < range.lowerBound }
     }
-    static func warmups(weight: Double, unit: String, options: REPTrainingOptions) -> [REPSet] {
+    static func warmups(weight: Double, unit: String, options: REPTrainingOptions, rules: REPLoadRules? = nil) -> [REPSet] {
         guard weight.isFinite, weight > 0, options.isValid else { return [] }
         let step = unit == "lb" ? options.roundingLb : options.roundingKg
-        return zip(options.warmupPercentages, options.warmupReps).enumerated().compactMap { index, stage in
+        return zip(options.warmupPercentages, options.warmupReps).enumerated().compactMap { index, stage -> REPSet? in
             let (percent, reps) = stage
-            let load = floor(weight * percent / 100 / step) * step
+            let target = floor(weight * percent / 100 / step) * step
+            let load: Double
+            if let rules {
+                guard let achievable = rules.atOrBelow(target) else { return nil }
+                load = achievable
+            } else { load = target }
             guard load > 0, load < weight else { return nil }
             return REPSet(id: "warmup-\(index)", weight: number(load), reps: String(reps), warmup: true)
+        }.reduce(into: [REPSet]()) { result, set in
+            if !result.contains(where: { $0.weight == set.weight }) { result.append(set) }
         }.sorted { (REPNumber.parse($0.weight) ?? 0) < (REPNumber.parse($1.weight) ?? 0) }
     }
     struct PlateResult {

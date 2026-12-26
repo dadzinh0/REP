@@ -7,6 +7,7 @@ final class REPTrainingTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         let store = REPStore(storageURL: folder.appendingPathComponent("data.json"))
         store.addProgram(name: "Plan", days: [REPDay(name: "A", exercises: [REPExercise(id: "lift", name: "Squat", sets: 2, reps: "6–8", rest: 0, increment: 2.5)])])
+        store.saveEquipment(exerciseID: "lift", equipment: .other, startingResistance: nil)
         return store
     }
     @MainActor func testClearAndDeletionPreserveValuesProgramAndUnrelatedTimer() throws {

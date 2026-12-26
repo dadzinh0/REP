@@ -35,14 +35,14 @@ struct REPProgramView: View {
                         Button { showRenameProgram = true } label: { Label("Rename program", systemImage: "pencil") }
                     } label: {
                         HStack(spacing: 7) {
-                            Text(program.name).font(.title2.bold()).foregroundStyle(.primary)
+                            Text(program.name).font(.title.weight(.semibold)).foregroundStyle(REPDesign.text)
                             Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(REPBrand.red)
                         }
                     }
                     .accessibilityLabel("Select program, current program \(program.name)")
 
                     HStack(spacing: 10) {
-                        Button { showProgramEditor = true } label: { Label("New program", systemImage: "plus") }
+                        Button { showProgramEditor = true } label: { Label("New program", systemImage: "plus").frame(minHeight: 44) }
                         Menu {
                             Button { showTrainingOptions = true } label: { Label("Training options", systemImage: "slider.horizontal.3") }
                             Button { showProgramImport = true } label: { Label("Import plain text", systemImage: "text.alignleft") }
@@ -53,14 +53,15 @@ struct REPProgramView: View {
                             }
                         } label: {
                             Image(systemName: "ellipsis.circle").font(.title3)
-                                .frame(width: 40, height: 38)
+                                .frame(width: 44, height: 44)
                         }
                         .accessibilityLabel("Program and backup actions")
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(REPQuietActionStyle())
+                    .foregroundStyle(REPDesign.text)
                     .tint(REPBrand.red)
 
-                    Button { showTrainingOptions = true } label: { Label("Training options", systemImage: "slider.horizontal.3") }
+                    Button { showTrainingOptions = true } label: { Label("Training options", systemImage: "slider.horizontal.3").foregroundStyle(REPDesign.text).frame(minHeight: 44) }
                         .accessibilityIdentifier("program.training")
                     ForEach(program.days) { day in
                         dayCard(day, program: program)
@@ -70,7 +71,7 @@ struct REPProgramView: View {
                         Label("Add day", systemImage: "plus")
                             .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 13)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(REPQuietActionStyle()).foregroundStyle(REPDesign.text)
                 } else {
                     REPEmptyState(title: "Create your program", detail: "Add training days and exercises that fit your routine.")
                     Button("Create program") { showProgramEditor = true }
@@ -84,7 +85,8 @@ struct REPProgramView: View {
             }
 
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .listStyle(.plain)
+        .modifier(REPScreenStyle())
         .navigationTitle("Program")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { REPThemeMenu(store: store) } }
@@ -146,12 +148,12 @@ struct REPProgramView: View {
     private func dayCard(_ day: REPDay, program: REPProgram) -> some View {
         Section {
             HStack {
-                Text(day.name.uppercased()).font(.caption.weight(.bold)).tracking(1)
+                Text(day.name).font(.title3.weight(.semibold))
                 Spacer()
                 Button { dayEditor = DayEditorContext(programID: program.id, day: day) } label: {
-                    Image(systemName: "ellipsis").frame(width: 34, height: 30)
+                    Image(systemName: "ellipsis").frame(width: 44, height: 44)
                 }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .buttonStyle(REPQuietActionStyle()).foregroundStyle(.secondary)
                 .accessibilityLabel("Edit \(day.name)")
             }
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -167,9 +169,9 @@ struct REPProgramView: View {
                     } label: {
                         HStack(alignment: .center) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(exercise.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                Text(exercise.name).font(.body.weight(.medium)).foregroundStyle(.primary)
                                 Text("\(exercise.sets) × \(exercise.reps) · \(exercise.rest)s rest")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.footnote).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Image(systemName: "pencil").font(.caption).foregroundStyle(.tertiary)
@@ -177,9 +179,9 @@ struct REPProgramView: View {
                         .padding(.vertical, 5)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(REPQuietActionStyle())
                     .accessibilityIdentifier("program.exercise." + exercise.id)
-                    Button("Notes") { notesExercise = exercise }.font(.caption).foregroundStyle(.secondary).buttonStyle(.borderless).accessibilityIdentifier("program.notes." + exercise.id)
+                    Button { notesExercise = exercise } label: { Text("Notes").frame(minWidth: 44, minHeight: 44) }.font(.caption).foregroundStyle(.secondary).buttonStyle(.borderless).accessibilityIdentifier("program.notes." + exercise.id)
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button("Delete", role: .destructive) { store.deleteExercise(exercise.id, programID: program.id, dayID: day.id) }
@@ -347,7 +349,7 @@ private struct ExerciseEditorSheet: View {
                     HStack {
                         Text("Weight increase")
                         Spacer()
-                        TextField("2.5", value: $increment, format: .number.precision(.fractionLength(0...2)))
+                        REPDecimalField("2.5", value: $increment, focus: $editing)
                             .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 80)
                         Text(store.unit).foregroundStyle(.secondary)
                     }
@@ -387,7 +389,7 @@ private struct ExerciseEditorSheet: View {
                         store.saveExercise(exercise, programID: context.programID, dayID: context.dayID)
                         dismiss()
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || reps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (equipment.usesPlates && customResistance && (!resistance.isFinite || !(0...2000).contains(resistance))))
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || reps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !increment.isFinite || increment < 0 || (equipment.usesPlates && customResistance && (!resistance.isFinite || !(0...2000).contains(resistance))))
                     .accessibilityIdentifier("program.exercise.save")
                 }
             }

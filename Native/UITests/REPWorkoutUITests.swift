@@ -5,10 +5,11 @@ final class REPWorkoutUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
-    private func launch(_ scenario: String = "ready", keep: Bool = false) {
+    private func launch(_ scenario: String = "ready", keep: Bool = false, theme: String = "system") {
         app = XCUIApplication()
         app.launchArguments = ["-rep-ui-testing"]
         app.launchEnvironment["REP_UI_SCENARIO"] = scenario
+        app.launchEnvironment["REP_UI_THEME"] = theme
         if keep { app.launchEnvironment["REP_UI_KEEP"] = "1" }
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Workout"].waitForExistence(timeout: 15))
@@ -31,30 +32,94 @@ final class REPWorkoutUITests: XCTestCase {
         XCTAssertTrue(element.exists && element.isHittable, "Missing or unreachable control: \(element)", file: file, line: line)
     }
     private func screenshot(_ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
     }
     private func start() {
         app.buttons["workout.start.upper"].tap()
         XCTAssertTrue(app.buttons["set.log.bench.0"].waitForExistence(timeout: 5))
     }
+    func testV24VisualEvidenceAndNativeTabContinuity() {
+        for theme in ["dark", "light"] {
+            launch("multi", theme: theme)
+            screenshot("v24-workout-" + theme)
+            start()
+            screenshot("v24-active-" + theme)
+            reveal(app.buttons["set.log.row.0"])
+            screenshot("v24-active-multiple-exercises-" + theme)
+            for _ in 0..<6 {
+                if app.buttons["set.plus.bench.0"].isHittable { break }
+                app.swipeDown()
+            }
+            for identifier in ["set.weightMinus.bench.0", "set.weightPlus.bench.0", "set.minus.bench.0", "set.plus.bench.0", "set.log.bench.0"] {
+                let button = app.buttons[identifier]
+                XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+                XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+            }
+            let plus = app.buttons["set.plus.bench.0"]
+            for _ in 0..<10 { plus.tap() }
+            XCTAssertEqual(app.textFields["set.reps.bench.0"].value as? String, "20")
+            app.buttons["set.log.bench.0"].tap(); allowNotifications()
+            let before = app.staticTexts["timer.countdown"].label
+            app.tabBars.buttons["Program"].tap()
+            screenshot("v24-program-" + theme)
+            app.tabBars.buttons["History"].tap()
+            screenshot("v24-history-" + theme)
+            app.tabBars.buttons["Workout"].tap()
+            logged(0, 20)
+            XCTAssertEqual(app.tabBars.buttons.count, 3)
+            XCTAssertTrue(app.staticTexts["timer.countdown"].exists)
+            XCTAssertNotEqual(app.staticTexts["timer.countdown"].label, before)
+            app.terminate()
+        }
+    }
+    func testV24SuggestionsAndEquipmentEvidence() {
+        for scenario in ["smart", "returning"] {
+            launch(scenario, theme: "dark"); start()
+            let suggestion = app.staticTexts["exercise.recommendation.bench"]
+            XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+            screenshot("v24-" + scenario + "-recommendation")
+            app.buttons["exercise.applySuggestion.bench"].tap()
+            XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, scenario == "smart" ? "52.5" : "42.5")
+            XCTAssertFalse(suggestion.exists)
+            app.terminate()
+        }
+        launch(theme: "dark"); start()
+        app.buttons["exercise.tools.bench"].tap()
+        let custom = app.switches["equipment.customResistance"]
+        reveal(custom); custom.tap()
+        for bar in [17, 20] {
+            let preset = app.buttons["equipment.bar\(bar)"]
+            reveal(preset); preset.tap()
+            XCTAssertEqual(app.textFields["equipment.resistance"].value as? String, String(bar))
+            screenshot("v24-equipment-\(bar)kg")
+        }
+        let save = app.buttons["equipment.save"]; reveal(save); save.tap()
+        app.buttons["tools.done"].tap()
+    }
     private func finish() {
         let finish = app.buttons["workout.finish"]
         if !finish.isHittable { app.swipeDown() }
         finish.tap()
-        app.buttons["workout.confirmFinish"].tap()
+        app.buttons["workout.confirmFinish"].firstMatch.tap()
         XCTAssertTrue(app.buttons["workout.start.upper"].waitForExistence(timeout: 5))
     }
     private func replace(_ field: XCUIElement, with text: String) {
-        reveal(field); field.tap()
+        reveal(field)
+        field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        // The keyboard can scroll a Form after the first tap. Select the number
+        // at its settled position instead of assuming the caret is at its end
+        // (a trailing single zero otherwise survives backward deletion).
         field.doubleTap()
-        // Native selection is essential: tapping a centered numeric field can place its caret at the start.
-        let selectAllItem = app.menuItems["Select All"]
-        let selectAllButton = app.buttons["Select All"]
-        if selectAllItem.exists { selectAllItem.tap() }
+        let selectAll = app.menuItems["Select All"].firstMatch
+        let selectAllButton = app.buttons["Select All"].firstMatch
+        if selectAll.exists { selectAll.tap() }
         else if selectAllButton.exists { selectAllButton.tap() }
-        field.typeText(text)
+        let count = (field.value as? String)?.count ?? 0
+        // Send through the active keyboard without refocusing the field between
+        // deletion and insertion as the Form updates its layout.
+        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: count + 2) + text)
         XCTAssertEqual(field.value as? String, text)
 
     }
@@ -73,7 +138,7 @@ final class REPWorkoutUITests: XCTestCase {
         XCTAssertTrue(app.buttons["workout.finish"].exists)
     }
     private func menuAction(_ name: String) {
-        let button = app.buttons[name]
+        let button = app.buttons[name].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 3)); button.tap()
     }
     func testActualContextMenuClearsAndRelogsWithoutLosingValues() {
@@ -122,12 +187,29 @@ final class REPWorkoutUITests: XCTestCase {
         app.buttons["Cancel"].tap(); logged(0, 10)
         XCTAssertTrue(app.buttons["timer.pause"].exists)
         app.buttons["set.log.bench.0"].press(forDuration: 1.1); menuAction("Delete set")
-        app.alerts.buttons["Delete logged set"].tap()
+        app.alerts.buttons["Delete logged set"].firstMatch.tap()
+        let deleted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "0 of 1 sets"), object: app.staticTexts["workout.progress"])
+        XCTAssertEqual(XCTWaiter.wait(for: [deleted], timeout: 5), .completed)
         XCTAssertEqual(app.staticTexts["workout.progress"].label, "0 of 1 sets")
         XCTAssertFalse(app.buttons["timer.pause"].exists)
         app.terminate(); launch(keep: true)
         XCTAssertEqual(app.staticTexts["workout.progress"].label, "0 of 1 sets")
         XCTAssertFalse(app.buttons["set.log.bench.1"].exists)
+        // Deleting an older set must retain the newer set and its timer.
+        app.buttons["set.log.bench.0"].tap(); allowNotifications()
+        let addAgain = app.buttons["set.add.bench"]; reveal(addAgain); addAgain.tap()
+        let second = app.buttons["set.log.bench.1"]; reveal(second); second.tap()
+        logged(1, 8)
+        app.buttons["set.log.bench.0"].press(forDuration: 1.1); menuAction("Delete set")
+        app.alerts.buttons["Delete logged set"].firstMatch.tap()
+        let retained = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "1 of 1 sets"), object: app.staticTexts["workout.progress"])
+        XCTAssertEqual(XCTWaiter.wait(for: [retained], timeout: 5), .completed)
+        logged(0, 8)
+        XCTAssertTrue(app.buttons["timer.pause"].exists)
+        app.terminate(); launch(keep: true)
+        logged(0, 8)
+        XCTAssertEqual(app.staticTexts["workout.progress"].label, "1 of 1 sets")
+        XCTAssertTrue(app.buttons["timer.pause"].exists)
         screenshot("v231-delete-set")
     }
     func testAdjustmentTouchTargetsAndRapidEdgeTaps() {
@@ -140,7 +222,9 @@ final class REPWorkoutUITests: XCTestCase {
             XCTAssertTrue(control.isHittable)
         }
         let weightPlus = app.buttons["set.weightPlus.bench.0"]
+        let frameBefore = weightPlus.frame
         weightPlus.tap(withNumberOfTaps: 4, numberOfTouches: 1)
+        XCTAssertEqual(weightPlus.frame, frameBefore, "A dismissed hint must not move active touch targets")
         XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "60")
         let repsPlus = app.buttons["set.plus.bench.0"]
         for _ in 0..<4 { repsPlus.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.1)).tap() }
@@ -200,19 +284,19 @@ final class REPWorkoutUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.exists)
         screenshot("02-iphone11-keyboard-and-sticky-timer")
         app.buttons["keyboard.done"].tap()
-        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "Done must dismiss the keyboard")
         XCTAssertEqual(app.textFields["set.weight.bench.1"].value as? String, "55")
         app.textFields["set.weight.bench.0"].tap()
-        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         app.staticTexts["workout.heading"].tap()
-        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "An outside tap must dismiss the keyboard")
         app.textFields["set.weight.bench.0"].tap()
-        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         let scroll = app.collectionViews.firstMatch
         let dragStart = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
         let dragEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
         dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
-        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "Interactive scrolling must dismiss the keyboard")
         app.swipeDown()
         // Background and restart prove that both logging and pending text survive lifecycle transitions.
         XCUIDevice.shared.press(.home)
@@ -256,6 +340,7 @@ final class REPWorkoutUITests: XCTestCase {
         app.switches["progress.enabled"].tap()
         replace(app.textFields["progress.increment"], with: "1.25")
         app.buttons["keyboard.done"].tap()
+        XCTAssertEqual(app.textFields["progress.increment"].value as? String, "1.25")
         app.buttons["tools.done"].tap()
         reveal(progress); progress.tap()
         XCTAssertEqual(app.textFields["progress.increment"].value as? String, "1.25")
@@ -267,9 +352,16 @@ final class REPWorkoutUITests: XCTestCase {
         XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "50")
         let deload = app.buttons["exercise.deload.bench"]
         XCTAssertTrue(deload.exists); deload.tap()
-        app.buttons["Keep current weight"].tap()
+        if app.buttons["Keep current weight"].firstMatch.exists {
+            app.buttons["Keep current weight"].firstMatch.tap()
+        } else {
+            // Native popovers on iOS 26 omit the cancel row; an outside touch cancels.
+            app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
         XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "50")
-        deload.tap(); app.buttons["Use 45 kg"].tap()
+        deload.tap(); app.buttons["exercise.confirmDeload"].firstMatch.tap()
+        let updated = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "45"), object: app.textFields["set.weight.bench.0"])
+        XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 5), .completed)
         XCTAssertEqual(app.textFields["set.weight.bench.0"].value as? String, "45")
         XCTAssertFalse(app.buttons["exercise.deload.bench"].exists)
     }
@@ -304,7 +396,7 @@ final class REPWorkoutUITests: XCTestCase {
         app.swipeUp(); screenshot("08-iphone11-weekly-volume")
         app.buttons["insights.done"].tap()
         rows.element(boundBy: 0).tap()
-        app.buttons["history.resume"].tap(); app.buttons["history.confirmResume"].tap()
+        app.buttons["history.resume"].tap(); app.buttons["history.confirmResume"].firstMatch.tap()
         XCTAssertTrue(app.buttons["workout.finish"].waitForExistence(timeout: 5))
         logged(0, 9)
         app.buttons["set.plus.bench.0"].tap(); logged(0, 10)

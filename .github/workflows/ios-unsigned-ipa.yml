@@ -1,4 +1,4 @@
-name: Build unsigned iOS IPA
+name: Validate V2.4 preview
 
 on:
   workflow_dispatch:
@@ -7,17 +7,32 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-unsigned-ipa
+  group: ios-v24-preview-intel-fallback
   cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 20
+    # Standard public-repository Intel fallback with the stable iOS runtime.
+    # The device build below still explicitly targets ARM64 iOS hardware.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
-        run: brew install xcodegen
+        shell: bash
+        run: |
+          ARCHIVE="$RUNNER_TEMP/xcodegen-2.49.1.zip"
+          DOWNLOAD="$RUNNER_TEMP/rep-xcodegen-download"
+          PREFIX="$RUNNER_TEMP/rep-xcodegen"
+          curl --fail --location --retry 3 \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip \
+            --output "$ARCHIVE"
+          printf '%s  %s\n' 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b "$ARCHIVE" | shasum -a 256 --check
+          mkdir -p "$DOWNLOAD" "$PREFIX"
+          unzip -q "$ARCHIVE" -d "$DOWNLOAD"
+          bash "$DOWNLOAD/xcodegen/install.sh" "$PREFIX"
+          "$PREFIX/bin/xcodegen" --version
+          printf '%s\n' "$PREFIX/bin" >> "$GITHUB_PATH"
       - name: Generate Xcode project
         working-directory: Native
         run: xcodegen generate
@@ -26,42 +41,89 @@ jobs:
         shell: bash
         run: |
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
-          DEVICE_ID=$(xcrun simctl create "REP iPhone 11" com.apple.CoreSimulator.SimDeviceType.iPhone-11 com.apple.CoreSimulator.SimRuntime.iOS-18-5)
+          xcodebuild -version
+          RUNTIME_ID=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; runtimes=[r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and ".iOS-" in r["identifier"] and int(r["version"].split(".")[0]) >= 18]; assert runtimes, "An available iOS 18+ simulator runtime is required"; print(min(runtimes,key=lambda r: tuple(map(int,r["version"].split("."))))["identifier"])')
+          echo "iPhone 11 runtime: $RUNTIME_ID"
+          DEVICE_ID=$(xcrun simctl create "REP iPhone 11" com.apple.CoreSimulator.SimDeviceType.iPhone-11 "$RUNTIME_ID")
           xcrun simctl boot "$DEVICE_ID"
           xcrun simctl bootstatus "$DEVICE_ID" -b
           xcodebuild test -project REP.xcodeproj -scheme REP -configuration Debug \
             -destination "platform=iOS Simulator,id=$DEVICE_ID" \
             -parallel-testing-enabled NO -resultBundlePath build/TestResults.xcresult \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO | tee build/xcode-test.log
+      - name: Record iPhone 11 cold launch
+        shell: bash
+        run: |
+          DEVICE_ID=$(xcrun simctl list devices -j | python3 -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["name"] == "REP iPhone 11" and d["state"] == "Booted"))')
+          xcrun simctl terminate "$DEVICE_ID" com.rep.workout || true
+          xcrun simctl io "$DEVICE_ID" recordVideo --codec=h264 "$RUNNER_TEMP/REP-cold-launch.mp4" &
+          RECORD_PID=$!
+          sleep 2
+          xcrun simctl launch "$DEVICE_ID" com.rep.workout
+          sleep 3
+          kill -INT "$RECORD_PID"
+          wait "$RECORD_PID" || true
+      - name: Retain launch recording
+        uses: actions/upload-artifact@v4
+        with:
+          name: REP-iPhone11-cold-launch
+          path: ${{ runner.temp }}/REP-cold-launch.mp4
+          retention-days: 1
+      - name: Retain simulator build and test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: REP-v2.4-preview-test-log
+          path: Native/build/xcode-test.log
+          retention-days: 1
+          if-no-files-found: ignore
       - name: Build unsigned ARM64 device app
+        if: ${{ !cancelled() }}
         working-directory: Native
+        shell: bash
         run: >-
           xcodebuild -project REP.xcodeproj -scheme REP -configuration Release
           -sdk iphoneos -destination 'generic/platform=iOS'
-          -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+          -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO | tee build/xcode-device.log
       - name: Package standard unsigned IPA
         shell: bash
         run: |
           mkdir -p dist/Payload
           cp -R Native/build/Build/Products/Release-iphoneos/REP.app dist/Payload/REP.app
-          (cd dist && zip -qr ../REP-unsigned-arm64.ipa Payload)
-          shasum -a 256 REP-unsigned-arm64.ipa
+          (cd dist && zip -qr ../REP-v2.4-preview-arm64.ipa Payload)
+          shasum -a 256 REP-v2.4-preview-arm64.ipa
       - name: Verify packaged IPA launch screen and bundle identifier
         shell: bash
         run: |
           python3 - <<'PY'
-          import zipfile, plistlib
-          with zipfile.ZipFile("REP-unsigned-arm64.ipa") as ipa:
+          import zipfile, plistlib, struct
+          with zipfile.ZipFile("REP-v2.4-preview-arm64.ipa") as ipa:
               info = plistlib.loads(ipa.read("Payload/REP.app/Info.plist"))
+              executable = ipa.read("Payload/REP.app/REP")
           assert isinstance(info.get("UILaunchScreen"), dict), "Missing UILaunchScreen"
           assert info["CFBundleIdentifier"] == "com.rep.workout"
+          assert info["CFBundleShortVersionString"] == "2.4"
+          assert info["CFBundleVersion"] == "27"
+          assert info["UILaunchScreen"]["UIColorName"] == "LaunchBackground"
+          magic, cpu = struct.unpack_from("<II", executable)
+          assert magic == 0xfeedfacf and cpu == 0x0100000c, "Expected a thin ARM64 Mach-O"
+          offset, platforms = 32, []
+          for _ in range(struct.unpack_from("<I", executable, 16)[0]):
+              command, size = struct.unpack_from("<II", executable, offset)
+              assert size >= 8
+              if command == 0x32:
+                  platforms.append(struct.unpack_from("<I", executable, offset + 8)[0])
+              offset += size
+          assert platforms == [2], "Expected the iOS device platform, not Simulator"
           print("Verified UILaunchScreen:", info["UILaunchScreen"])
           print("Verified bundle ID:", info["CFBundleIdentifier"])
+          print("Verified preview version:", info["CFBundleShortVersionString"], "build", info["CFBundleVersion"])
+          print("Verified thin ARM64 executable")
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: REP-unsigned-arm64-ipa
-          path: REP-unsigned-arm64.ipa
+          name: REP-v2.4-preview-arm64-ipa
+          path: REP-v2.4-preview-arm64.ipa
           retention-days: 1
       - name: Export simulator screenshots
         if: always()
@@ -77,5 +139,7 @@ jobs:
           path: |
             Native/build/TestResults.xcresult
             Native/build/TestAttachments
+            Native/build/xcode-test.log
+            Native/build/xcode-device.log
           retention-days: 1
           if-no-files-found: ignore

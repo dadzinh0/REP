@@ -27,11 +27,17 @@ struct REPApp: App {
                 REPSaveRecoveryView(rawData: store.recoveryData, diagnostic: diagnostic)
             } else {
             TabView(selection: $store.selectedSection) {
-                NavigationStack { REPWorkoutView(store: store) }
+                NavigationStack {
+                    REPWorkoutView(store: store).modifier(REPTabFade(selection: store.selectedSection, section: .workout))
+                }
                     .tabItem { Label("Workout", systemImage: "dumbbell") }.tag(REPSection.workout)
-                NavigationStack { REPProgramView(store: store) }
+                NavigationStack {
+                    REPProgramView(store: store).modifier(REPTabFade(selection: store.selectedSection, section: .program))
+                }
                     .tabItem { Label("Program", systemImage: "list.clipboard") }.tag(REPSection.program)
-                NavigationStack { REPHistoryView(store: store) }
+                NavigationStack {
+                    REPHistoryView(store: store).modifier(REPTabFade(selection: store.selectedSection, section: .history))
+                }
                     .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }.tag(REPSection.history)
             }
             .onChange(of: scenePhase) { _, phase in
@@ -39,6 +45,7 @@ struct REPApp: App {
             }
             .tint(REPBrand.red)
             .preferredColorScheme(colorScheme)
+            .overlay { REPLaunchOverlay(restoring: store.activeWorkout != nil) }
             .alert("REP", isPresented: Binding(
                 get: { store.errorMessage != nil },
                 set: { if !$0 { store.errorMessage = nil } }
