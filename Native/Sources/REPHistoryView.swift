@@ -22,17 +22,19 @@ struct REPHistoryView: View {
                                     Text(Date(timeIntervalSince1970: workout.startedAt / 1000).formatted(.dateTime.month(.abbreviated)))
                                         .font(.caption2.weight(.semibold)).tracking(0.8).foregroundStyle(.secondary).textCase(.uppercase)
                                 }
-                                .frame(width: 45, height: 48)
+                                .frame(width: 52, height: 56)
+                                .overlay(alignment: .trailing) {
+                                    Rectangle().fill(REPDesign.rule).frame(width: 1, height: 36).offset(x: 5)
+                                }
 
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(workout.dayName).font(.headline).foregroundStyle(.primary)
-                                    Text(workout.programName).font(.caption).foregroundStyle(.secondary)
-                                    Text(summary(workout)).font(.caption).foregroundStyle(REPDesign.secondaryText)
+                                    Text(workout.dayName).font(.title3.weight(.semibold)).foregroundStyle(.primary)
+                                    Text(workout.programName + " · " + summary(workout)).font(.footnote).foregroundStyle(REPDesign.secondaryText)
                                 }
                                 Spacer(minLength: 4)
                                 Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
                             }
-                            .padding(.vertical, 12)
+                            .padding(.vertical, 16)
 
 
                         }

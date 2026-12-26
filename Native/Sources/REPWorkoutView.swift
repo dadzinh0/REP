@@ -183,7 +183,7 @@ struct REPWorkoutView: View {
             VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(exercise.name).font(.headline)
+                    Text(exercise.name).font(.title3.weight(.semibold))
                     Text("\(exercise.targetSets) × \(exercise.targetReps)" + (exercise.muscle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || exercise.muscle.lowercased() == "other" ? "" : " · \(exercise.muscle)"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -193,8 +193,8 @@ struct REPWorkoutView: View {
                 }.buttonStyle(REPQuietActionStyle()).foregroundStyle(.secondary).accessibilityLabel("Tools for " + exercise.name).accessibilityIdentifier("exercise.tools." + exercise.exerciseId)
             }
             if let previous {
-                Text("LAST  ·  " + previous.sets.filter { $0.status == .completed && !$0.warmup }.map { "\($0.weight.isEmpty ? "—" : $0.weight) × \($0.reps.isEmpty ? "—" : $0.reps)" }.joined(separator: "   "))
-                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    Text("Last session  ·  " + previous.sets.filter { $0.status == .completed && !$0.warmup }.map { "\($0.weight.isEmpty ? "—" : $0.weight) × \($0.reps.isEmpty ? "—" : $0.reps)" }.joined(separator: "   "))
+                    .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
                     .lineLimit(2)
             }
 
@@ -303,6 +303,7 @@ struct REPWorkoutView: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
+            Rectangle().fill(REPDesign.rule).frame(height: 1)
             HStack {
                 Button { store.addSet(exerciseIndex: index) } label: {
                     Label("Add set", systemImage: "plus").font(.subheadline.weight(.medium)).frame(minHeight: 44)
@@ -319,7 +320,7 @@ struct REPWorkoutView: View {
             .listRowSeparator(.hidden)
         }
         .listRowBackground(REPDesign.canvas)
-        .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+        .listRowInsets(EdgeInsets(top: 12, leading: 4, bottom: 12, trailing: 4))
     }
 
     private func exerciseActions(_ exercise: REPWorkoutExercise, compact: Bool = false) -> some View {

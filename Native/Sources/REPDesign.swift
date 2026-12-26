@@ -7,11 +7,13 @@ enum REPDesign {
     static let secondaryText = Color(uiColor: .secondaryLabel)
     static let inset: CGFloat = 16
     static let gap: CGFloat = 8
-    static let radius: CGFloat = 10
+    static let radius: CGFloat = 8
     static let touch: CGFloat = 44
     static let number: Font = .body.weight(.medium).monospacedDigit()
     static func tabDuration(reduceMotion: Bool) -> Double { reduceMotion ? 0 : 0.18 }
-    static func launchDuration(reduceMotion: Bool, restoring: Bool) -> Double { reduceMotion || restoring ? 0 : 0.55 }
+    static let sectionGap: CGFloat = 20
+    static let rule = Color(uiColor: .separator).opacity(0.55)
+    static func launchDuration(reduceMotion: Bool, restoring: Bool) -> Double { reduceMotion || restoring ? 0 : 0.9 }
 }
 
 struct REPQuietActionStyle: ButtonStyle {
@@ -96,6 +98,7 @@ struct REPLaunchOverlay: View {
     let restoring: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = true
+    @State private var logoOpacity = 0.0
     @State private var opacity = 1.0
     var body: some View {
         Group {
@@ -103,16 +106,20 @@ struct REPLaunchOverlay: View {
                 ZStack {
                     Color.black.ignoresSafeArea()
                     Image("REPLogo").resizable().scaledToFit().frame(width: 112, height: 112)
-                        .offset(y: opacity == 1 ? 0 : -4)
+                        .opacity(logoOpacity)
                 }
                 .opacity(opacity).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
         .task {
             guard !restoring, !reduceMotion else { visible = false; return }
-            withAnimation(.easeOut(duration: REPDesign.launchDuration(reduceMotion: reduceMotion, restoring: restoring))) {
-                opacity = 0
-            } completion: { visible = false }
+            withAnimation(.easeOut(duration: 0.2)) { logoOpacity = 1 }
+            do {
+                try await Task.sleep(for: .milliseconds(550))
+                withAnimation(.easeInOut(duration: 0.35)) { opacity = 0 }
+                try await Task.sleep(for: .milliseconds(350))
+                visible = false
+            } catch { visible = false }
         }
     }
 }

@@ -35,7 +35,7 @@ struct REPProgramView: View {
                         Button { showRenameProgram = true } label: { Label("Rename program", systemImage: "pencil") }
                     } label: {
                         HStack(spacing: 7) {
-                            Text(program.name).font(.title2.bold()).foregroundStyle(REPDesign.text)
+                            Text(program.name).font(.title.weight(.semibold)).foregroundStyle(REPDesign.text)
                             Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(REPBrand.red)
                         }
                     }
@@ -148,7 +148,7 @@ struct REPProgramView: View {
     private func dayCard(_ day: REPDay, program: REPProgram) -> some View {
         Section {
             HStack {
-                Text(day.name.uppercased()).font(.caption.weight(.bold)).tracking(1)
+                Text(day.name).font(.title3.weight(.semibold))
                 Spacer()
                 Button { dayEditor = DayEditorContext(programID: program.id, day: day) } label: {
                     Image(systemName: "ellipsis").frame(width: 44, height: 44)
@@ -169,9 +169,9 @@ struct REPProgramView: View {
                     } label: {
                         HStack(alignment: .center) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(exercise.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                Text(exercise.name).font(.body.weight(.medium)).foregroundStyle(.primary)
                                 Text("\(exercise.sets) × \(exercise.reps) · \(exercise.rest)s rest")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.footnote).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Image(systemName: "pencil").font(.caption).foregroundStyle(.tertiary)
